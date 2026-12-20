@@ -45,6 +45,14 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("stopYanosik", true)
         set(v) { sp.edit().putBoolean("stopYanosik", v).apply() }
 
+    var wakeScreen: Boolean
+        get() = sp.getBoolean("wakeScreen", true)
+        set(v) { sp.edit().putBoolean("wakeScreen", v).apply() }
+
+    var lastConnect: Long
+        get() = sp.getLong("lastConnect", 0L)
+        set(v) { sp.edit().putLong("lastConnect", v).apply() }
+
     var lastEvent: String
         get() = sp.getString("lastEvent", "") ?: ""
         set(v) { sp.edit().putString("lastEvent", v).apply() }

@@ -27,11 +27,27 @@ jobs:
         id: v
         run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Using stable release key"
+          else
+            echo "No signing secrets: falling back to debug key"
+          fi
+
+      - name: Build release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
 
       - name: Name APK with version
-        run: cp app/build/outputs/apk/debug/app-debug.apk JeepAuto-v${{ steps.v.outputs.version }}.apk
+        run: cp app/build/outputs/apk/release/app-release.apk JeepAuto-v${{ steps.v.outputs.version }}.apk
 
       - uses: actions/upload-artifact@v4
         with:

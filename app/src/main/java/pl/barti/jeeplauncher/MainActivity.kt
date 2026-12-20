@@ -307,6 +307,8 @@ class MainActivity : Activity() {
         toggleRow(apps, "Nawigacja", if (installed(Launcher.MAPS)) "Mapy Google" else "Nie znaleziono Map Google", p.nav) { p.nav = it }
         divider(apps)
         toggleRow(apps, "Play w Spotify", "Wciska Play po uruchomieniu (eksperymentalne)", p.playSpotify) { p.playSpotify = it }
+        divider(apps)
+        toggleRow(apps, "Wybudź ekran na czas startu", "Gdy telefon leży w kieszeni; ekran sam zgaśnie", p.wakeScreen) { p.wakeScreen = it }
 
         section(content, "Po wyjściu z auta")
         val after = card(content)

@@ -40,21 +40,33 @@ class BtReceiver : BroadcastReceiver() {
         if (!p.enabled || p.devAddr.isEmpty() || !addr.equals(p.devAddr, ignoreCase = true)) return
 
         val h = Handler(Looper.getMainLooper())
+        val now = System.currentTimeMillis()
 
         if (connected) {
+            p.lastConnect = now
+            // Wróciłeś do auta: odwołaj oczekujące zatrzymanie Yanosika.
+            ForceStopService.cancel()
+
             // Samochód zgłasza kilka połączeń (audio, telefon...), więc jedno uruchomienie na minutę.
-            val now = System.currentTimeMillis()
             if (now - p.lastRun < 60_000) return
             p.lastRun = now
 
+            // Zgaszony ekran: trzymamy procesor na chodzie i (opcjonalnie) budzimy ekran.
+            Wake.hold(context, 20_000L, p.wakeScreen)
             val pending = goAsync()
             Launcher.run(context)
             h.postDelayed({ pending.finish() }, Launcher.TOTAL_MS)
         } else if (p.stopYanosik) {
+            Wake.hold(context, 25_000L, false)
             val pending = goAsync()
             h.postDelayed({
-                Launcher.stopYanosik(context)
-                h.postDelayed({ pending.finish() }, Launcher.STOP_MS)
+                // Krótkie przerwy w łączności nie powinny zamykać Yanosika.
+                if (p.lastConnect > now) {
+                    pending.finish()
+                } else {
+                    Launcher.stopYanosik(context)
+                    h.postDelayed({ pending.finish() }, Launcher.STOP_MS)
+                }
             }, 3000)
         }
     }

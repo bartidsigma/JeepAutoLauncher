@@ -1,6 +1,7 @@
 package pl.barti.jeeplauncher
 
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -8,6 +9,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
@@ -72,8 +74,10 @@ object Launcher {
     /**
      * Zatrzymanie Yanosika, dwustopniowo:
      * 1) prośba do systemu o ubicie procesów w tle (działa, gdy nie ma usługi pierwszoplanowej),
-     * 2) jeśli włączony jest serwis ułatwień dostępu: otwarcie ekranu aplikacji w Ustawieniach
-     *    i kliknięcie "Wymuś zatrzymanie" (robi to ForceStopService).
+     * 2) kliknięcie "Wymuś zatrzymanie" w Ustawieniach przez ForceStopService.
+     *
+     * Ekran Ustawień da się obsłużyć tylko przy włączonym i odblokowanym ekranie. Jeśli telefon
+     * jest zgaszony lub zablokowany (zwykle tuż po wyjściu z auta), zadanie czeka do odblokowania.
      */
     fun stopYanosik(ctx: Context) {
         val app = ctx.applicationContext
@@ -84,10 +88,21 @@ object Launcher {
         if (!ForceStopService.isEnabled(app)) return
 
         ForceStopService.request(YANOSIK)
+        val pm = app.getSystemService(PowerManager::class.java)
+        val km = app.getSystemService(KeyguardManager::class.java)
+        if (pm.isInteractive && !km.isKeyguardLocked) {
+            openAppSettings(app, YANOSIK)
+        } else {
+            ForceStopService.armUnlock()
+        }
+    }
+
+    /** Otwiera ekran informacji o aplikacji (z niewidocznym okienkiem, by ominąć blokadę startu z tła). */
+    fun openAppSettings(app: Context, pkg: String) {
         val overlay = addOverlay(app)
         try {
             app.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$YANOSIK"))
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (_: Exception) {

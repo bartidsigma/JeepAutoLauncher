@@ -1,7 +1,11 @@
 package pl.barti.jeeplauncher
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -15,15 +19,20 @@ import android.view.accessibility.AccessibilityNodeInfo
  * Serwis słucha WYŁĄCZNIE okien Ustawień (patrz accessibility_config.xml) i bez
  * oczekującego zadania natychmiast wychodzi z onAccessibilityEvent, więc praktycznie
  * nie zużywa baterii. Nie czyta niczego poza tym jednym ekranem.
+ *
+ * Gdy telefon jest zgaszony lub zablokowany, Ustawień nie da się obsłużyć. Wtedy serwis
+ * czeka na odblokowanie (ACTION_USER_PRESENT) i dopiero wtedy otwiera ekran aplikacji.
  */
 class ForceStopService : AccessibilityService() {
 
     companion object {
+        @Volatile private var instance: ForceStopService? = null
         @Volatile private var pendingPkg: String? = null
         @Volatile private var since = 0L
         @Volatile private var clickedAt = 0L
 
         private const val TASK_TTL_MS = 10 * 60_000L
+        private const val ARM_TTL_MS = 3 * 60 * 60_000L
 
         private val STOP_TEXTS = listOf("Wymuś zatrzymanie", "Force stop", "Wymuś zatrz")
         private val CONFIRM_TEXTS = listOf("OK", "Wymuś zatrzymanie", "Force stop")
@@ -34,6 +43,18 @@ class ForceStopService : AccessibilityService() {
             clickedAt = 0L
         }
 
+        /** Czekaj na odblokowanie telefonu i wtedy zatrzymaj aplikację z ostatniego request(). */
+        fun armUnlock() {
+            instance?.arm()
+        }
+
+        /** Odwołanie zadania (np. wróciłeś do auta). */
+        fun cancel() {
+            pendingPkg = null
+            clickedAt = 0L
+            instance?.disarm()
+        }
+
         fun isEnabled(ctx: Context): Boolean {
             val s = Settings.Secure.getString(
                 ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
@@ -42,11 +63,64 @@ class ForceStopService : AccessibilityService() {
         }
     }
 
+    private var unlockReceiver: BroadcastReceiver? = null
+    private var armedAt = 0L
+
+    override fun onServiceConnected() {
+        instance = this
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        instance = null
+        disarm()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        instance = null
+        disarm()
+        super.onDestroy()
+    }
+
+    private fun arm() {
+        disarm()
+        armedAt = System.currentTimeMillis()
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val pkg = pendingPkg
+                val fresh = System.currentTimeMillis() - armedAt < ARM_TTL_MS
+                disarm()
+                if (pkg != null && fresh) {
+                    request(pkg)
+                    Launcher.openAppSettings(applicationContext, pkg)
+                }
+            }
+        }
+        unlockReceiver = r
+        val f = IntentFilter(Intent.ACTION_USER_PRESENT)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(r, f)
+        }
+    }
+
+    private fun disarm() {
+        unlockReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+        }
+        unlockReceiver = null
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (pendingPkg == null) return
         val now = System.currentTimeMillis()
         if (now - since > TASK_TTL_MS) {
-            pendingPkg = null
+            // Zadanie oczekujące na odblokowanie ma własny, dłuższy limit (patrz arm()).
+            if (unlockReceiver == null) pendingPkg = null
             return
         }
         val root = rootInActiveWindow ?: return
