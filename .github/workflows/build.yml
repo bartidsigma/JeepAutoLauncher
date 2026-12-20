@@ -1,0 +1,45 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Read version
+        id: v
+        run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Name APK with version
+        run: cp app/build/outputs/apk/debug/app-debug.apk JeepAuto-v${{ steps.v.outputs.version }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JeepAuto-v${{ steps.v.outputs.version }}
+          path: JeepAuto-v${{ steps.v.outputs.version }}.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: Jeep Auto v${{ steps.v.outputs.version }}
+          files: JeepAuto-v${{ steps.v.outputs.version }}.apk
