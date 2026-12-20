@@ -4,20 +4,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:translateY="3">
+    <!-- Całość lekko pomniejszona i wyśrodkowana, żeby mieściła się w strefie bezpiecznej ikony adaptacyjnej. -->
+    <group
+        android:pivotX="54"
+        android:pivotY="49.4"
+        android:scaleX="0.95"
+        android:scaleY="0.95"
+        android:translateY="4.6">
+        <!-- Nadwozie, kabina, kratka i fale sygnału -->
         <path
             android:fillColor="#00000000"
-            android:pathData="M30,64 H24 V54 Q24,50 28,49 L37,47 L45,38 H69 L75,47 L81,49 Q85,50 85,54 V64 H80 M44,64 H66 M37,47 H75 M57,38 V47 M30,66 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 M66,66 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0"
+            android:pathData="M33,74 V56 Q33,52 37,52 H71 Q75,52 75,56 V74 H67 V69 H41 V74 Z M37,52 L40,41 Q41,39 43,39 H65 Q67,39 68,41 L71,52 M49.5,32 A6.5,6.5 0 0,1 58.5,32 M45,28.5 A12.5,12.5 0 0,1 63,28.5"
             android:strokeColor="#FFFFFF"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
-            android:strokeWidth="4.5" />
+            android:strokeWidth="4" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M48,58 H60 M48,63 H60"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.2" />
+        <!-- Reflektory -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M38.2,60 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0 M64.2,60 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0" />
     </group>
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M47,33 Q54,28 61,33 M41,29 Q54,19.5 67,29"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="4.5" />
 </vector>

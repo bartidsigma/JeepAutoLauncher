@@ -18,7 +18,7 @@ object Wake {
                 pm.newWakeLock(
                     PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
                     "jeepauto:screen"
-                ).acquire(minOf(ms, 10_000L))
+                ).acquire(minOf(ms, 6_000L))
             }
         } catch (_: Exception) {
         }

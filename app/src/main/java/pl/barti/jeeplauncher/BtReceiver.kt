@@ -52,12 +52,12 @@ class BtReceiver : BroadcastReceiver() {
             p.lastRun = now
 
             // Zgaszony ekran: trzymamy procesor na chodzie i (opcjonalnie) budzimy ekran.
-            Wake.hold(context, 20_000L, p.wakeScreen)
+            Wake.hold(context, Launcher.TOTAL_MS + 1500L, p.wakeScreen)
             val pending = goAsync()
             Launcher.run(context)
             h.postDelayed({ pending.finish() }, Launcher.TOTAL_MS)
         } else if (p.stopYanosik) {
-            Wake.hold(context, 25_000L, false)
+            Wake.hold(context, 3000L + Launcher.STOP_MS + 1000L, false)
             val pending = goAsync()
             h.postDelayed({
                 // Krótkie przerwy w łączności nie powinny zamykać Yanosika.
