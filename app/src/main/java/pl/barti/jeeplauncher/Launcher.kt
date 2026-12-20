@@ -1,5 +1,6 @@
 package pl.barti.jeeplauncher
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -19,33 +20,44 @@ object Launcher {
     const val YANOSIK = "pl.neptis.yanosik.mobi.android"
     const val MAPS = "com.google.android.apps.maps"
     const val TOTAL_MS = 6500L
+    const val STOP_MS = 12000L
+
+    // Android 10+ blokuje startowanie aktywności z tła. Wyjątek: aplikacja
+    // z uprawnieniem "wyświetlanie nad innymi" i widocznym oknem. Dajemy więc
+    // na kilka sekund niewidoczne okienko 1x1 px.
+    private fun addOverlay(app: Context): View? {
+        if (!Settings.canDrawOverlays(app)) return null
+        return try {
+            val wm = app.getSystemService(WindowManager::class.java)
+            val v = View(app)
+            val lp = WindowManager.LayoutParams(
+                1, 1,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT
+            )
+            lp.gravity = Gravity.TOP or Gravity.START
+            wm.addView(v, lp)
+            v
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun removeOverlay(app: Context, v: View?) {
+        if (v == null) return
+        try {
+            app.getSystemService(WindowManager::class.java).removeView(v)
+        } catch (_: Exception) {
+        }
+    }
 
     fun run(context: Context) {
         val app = context.applicationContext
         val p = Prefs(app)
         val h = Handler(Looper.getMainLooper())
-        val wm = app.getSystemService(WindowManager::class.java)
-
-        // Android 10+ blokuje startowanie aktywności z tła. Wyjątek: aplikacja
-        // z uprawnieniem "wyświetlanie nad innymi" i widocznym oknem. Dajemy więc
-        // na kilka sekund niewidoczne okienko 1x1 px.
-        var overlay: View? = null
-        if (Settings.canDrawOverlays(app)) {
-            try {
-                val v = View(app)
-                val lp = WindowManager.LayoutParams(
-                    1, 1,
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                    PixelFormat.TRANSLUCENT
-                )
-                lp.gravity = Gravity.TOP or Gravity.START
-                wm.addView(v, lp)
-                overlay = v
-            } catch (_: Exception) {
-            }
-        }
+        val overlay = addOverlay(app)
 
         // Kolejne aplikacje z przerwami, żeby każda zdążyła wstać.
         if (p.spotify) h.post { open(app, SPOTIFY) }
@@ -54,14 +66,33 @@ object Launcher {
         // Nawigacja na końcu: do tej pory NavListener zdąży się podpiąć.
         if (p.nav) h.postDelayed({ navigate(app, p) }, 4000)
 
-        h.postDelayed({
-            overlay?.let {
-                try {
-                    wm.removeView(it)
-                } catch (_: Exception) {
-                }
-            }
-        }, TOTAL_MS - 500)
+        h.postDelayed({ removeOverlay(app, overlay) }, TOTAL_MS - 500)
+    }
+
+    /**
+     * Zatrzymanie Yanosika, dwustopniowo:
+     * 1) prośba do systemu o ubicie procesów w tle (działa, gdy nie ma usługi pierwszoplanowej),
+     * 2) jeśli włączony jest serwis ułatwień dostępu: otwarcie ekranu aplikacji w Ustawieniach
+     *    i kliknięcie "Wymuś zatrzymanie" (robi to ForceStopService).
+     */
+    fun stopYanosik(ctx: Context) {
+        val app = ctx.applicationContext
+        try {
+            app.getSystemService(ActivityManager::class.java).killBackgroundProcesses(YANOSIK)
+        } catch (_: Exception) {
+        }
+        if (!ForceStopService.isEnabled(app)) return
+
+        ForceStopService.request(YANOSIK)
+        val overlay = addOverlay(app)
+        try {
+            app.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$YANOSIK"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+        }
+        Handler(Looper.getMainLooper()).postDelayed({ removeOverlay(app, overlay) }, STOP_MS - 500)
     }
 
     private fun open(ctx: Context, pkg: String) {

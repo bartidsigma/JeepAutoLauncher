@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Po rozłączeniu z samochodem otwiera ekran informacji o Yanosiku i klika „Wymuś zatrzymanie”. Reaguje wyłącznie na okna Ustawień i tylko wtedy, gdy czeka takie zadanie.</string>
+</resources>

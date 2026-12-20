@@ -41,6 +41,14 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("playSpotify", false)
         set(v) { sp.edit().putBoolean("playSpotify", v).apply() }
 
+    var stopYanosik: Boolean
+        get() = sp.getBoolean("stopYanosik", true)
+        set(v) { sp.edit().putBoolean("stopYanosik", v).apply() }
+
+    var lastEvent: String
+        get() = sp.getString("lastEvent", "") ?: ""
+        set(v) { sp.edit().putString("lastEvent", v).apply() }
+
     var lastRun: Long
         get() = sp.getLong("lastRun", 0L)
         set(v) { sp.edit().putLong("lastRun", v).apply() }

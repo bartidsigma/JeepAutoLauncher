@@ -10,24 +10,42 @@ import android.bluetooth.BluetoothManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
 
     private lateinit var p: Prefs
+    private var scroll: ScrollView? = null
+
+    // Paleta. Jedna ciemna, spójna z ikoną: granat/fiolet jako akcent.
+    private val cBg = Color.parseColor("#0E1116")
+    private val cCard = Color.parseColor("#171B22")
+    private val cField = Color.parseColor("#1F2530")
+    private val cStroke = Color.parseColor("#262C37")
+    private val cText = Color.parseColor("#F2F5F9")
+    private val cDim = Color.parseColor("#8A94A6")
+    private val cAccent = Color.parseColor("#4C7DFF")
+    private val cOk = Color.parseColor("#3DDC97")
+    private val cWarn = Color.parseColor("#FFB020")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,9 +57,16 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    /** Przebudowa ekranu z zachowaniem pozycji przewijania. */
     private fun refresh() {
-        setContentView(buildUi())
+        val y = scroll?.scrollY ?: 0
+        val sv = buildUi()
+        scroll = sv
+        setContentView(sv)
+        sv.post { sv.scrollTo(0, y) }
     }
+
+    // ---------------------------------------------------------------- pomocnicze
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -49,130 +74,335 @@ class MainActivity : Activity() {
 
     private fun installed(pkg: String) = packageManager.getLaunchIntentForPackage(pkg) != null
 
-    private fun buildUi(): ScrollView {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(56), dp(16), dp(32))
+    private fun rounded(fill: Int, radiusDp: Int, strokeColor: Int = 0, strokeDp: Int = 0) =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (strokeDp > 0) setStroke(dp(strokeDp), strokeColor)
         }
 
-        fun title(t: String) {
-            root.addView(TextView(this).apply {
-                text = t
-                textSize = 18f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(0, dp(20), 0, dp(6))
-            })
-        }
+    private fun tv(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = t
+        textSize = size
+        setTextColor(color)
+        typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+    }
 
-        fun label(t: String) {
-            root.addView(TextView(this).apply {
-                text = t
-                textSize = 14f
-            })
-        }
+    private fun space(parent: LinearLayout, hDp: Int) {
+        parent.addView(View(this), LinearLayout.LayoutParams(1, dp(hDp)))
+    }
 
-        fun button(t: String, onClick: () -> Unit) {
-            root.addView(Button(this).apply {
-                text = t
-                setOnClickListener { onClick() }
-            })
-        }
-
-        fun check(t: String, v: Boolean, onChange: (Boolean) -> Unit) {
-            root.addView(CheckBox(this).apply {
-                text = t
-                isChecked = v
-                setOnCheckedChangeListener { _, c -> onChange(c) }
-            })
-        }
-
-        root.addView(TextView(this).apply {
-            text = "Jeep Auto Launcher v${BuildConfig.VERSION_NAME}"
-            textSize = 22f
-            setTypeface(null, Typeface.BOLD)
+    private fun section(parent: LinearLayout, t: String) {
+        parent.addView(tv(t.uppercase(), 12f, cDim, true).apply {
+            letterSpacing = 0.08f
+            setPadding(dp(6), dp(14), 0, dp(8))
         })
+    }
 
-        check("Włączone", p.enabled) { p.enabled = it }
+    private fun card(parent: LinearLayout): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(cCard, 20, cStroke, 1)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        parent.addView(c, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(4) })
+        return c
+    }
 
-        // --- Samochód ---
-        title("Samochód (Bluetooth)")
-        label(if (p.devAddr.isEmpty()) "Nie wybrano urządzenia" else "Wybrane: ${p.devName} (${p.devAddr})")
-        button("Wybierz urządzenie z listy sparowanych") {
+    private fun divider(parent: LinearLayout) {
+        val d = View(this).apply { setBackgroundColor(cStroke) }
+        parent.addView(d, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
+    }
+
+    private fun styledSwitch(checked: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
+        isChecked = checked
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        thumbTintList = ColorStateList(states, intArrayOf(Color.WHITE, Color.parseColor("#B6BDC9")))
+        trackTintList = ColorStateList(states, intArrayOf(cAccent, Color.parseColor("#2F3743")))
+        setOnCheckedChangeListener { _, c -> onChange(c) }
+    }
+
+    private fun toggleRow(
+        parent: LinearLayout, title: String, sub: String?, checked: Boolean, onChange: (Boolean) -> Unit
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(tv(title, 16f, cText))
+        if (sub != null) col.addView(tv(sub, 12f, cDim))
+        val sw = styledSwitch(checked, onChange)
+        row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(sw)
+        row.setOnClickListener { sw.toggle() }
+        parent.addView(row)
+    }
+
+    private fun styledButton(label: String, primary: Boolean, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 15f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(if (primary) Color.WHITE else cText)
+        stateListAnimator = null
+        minHeight = 0
+        minimumHeight = 0
+        setPadding(dp(18), dp(13), dp(18), dp(13))
+        val bg = rounded(if (primary) cAccent else cField, 14, cStroke, if (primary) 0 else 1)
+        background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), bg, null)
+        setOnClickListener { onClick() }
+    }
+
+    private fun pill(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 13f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(cAccent)
+        stateListAnimator = null
+        minHeight = 0
+        minimumHeight = 0
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        val bg = rounded(Color.parseColor("#264C7DFF"), 20)
+        background = RippleDrawable(ColorStateList.valueOf(0x334C7DFF), bg, null)
+        setOnClickListener { onClick() }
+    }
+
+    private fun fullWidth(parent: LinearLayout, b: View, topDp: Int = 8) {
+        parent.addView(b, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(topDp) })
+    }
+
+    private fun permRow(
+        parent: LinearLayout, ok: Boolean, title: String, hint: String?, action: (() -> Unit)?
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        val dot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (ok) cOk else cWarn)
+            }
+        }
+        row.addView(dot, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(12) })
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(tv(title, 15f, cText))
+        if (!ok && hint != null) col.addView(tv(hint, 12f, cDim))
+        row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (!ok && action != null) {
+            row.addView(pill("Przyznaj") { action() },
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(10) })
+        }
+        parent.addView(row)
+    }
+
+    // ---------------------------------------------------------------- ekran
+
+    private fun buildUi(): ScrollView {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(32))
+        }
+        val sv = ScrollView(this).apply {
+            setBackgroundColor(cBg)
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            // Edge-to-edge (targetSdk 35): odsuwamy treść od pasków systemowych.
+            setOnApplyWindowInsetsListener { v, insets ->
+                v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+                insets
+            }
+            addView(content)
+        }
+
+        // ---------- Nagłówek
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#2E5BFF"), Color.parseColor("#6B3CFF"))
+            ).apply { cornerRadius = dp(28).toFloat() }
+            setPadding(dp(20), dp(20), dp(20), dp(8))
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(
+            tv("Jeep Auto", 28f, Color.WHITE, true),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        topRow.addView(tv("v${BuildConfig.VERSION_NAME}", 12f, Color.WHITE, true).apply {
+            background = rounded(Color.parseColor("#33FFFFFF"), 20)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+        })
+        header.addView(topRow)
+        header.addView(tv("Spotify, Yanosik i nawigacja startują same po połączeniu z autem.", 13f,
+            Color.parseColor("#D5DDFF")).apply { setPadding(0, dp(6), 0, dp(14)) })
+
+        val stateTv = tv(if (p.enabled) "Włączona" else "Wyłączona", 13f, Color.parseColor("#D5DDFF"))
+        val masterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val masterCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        masterCol.addView(tv("Automatyka", 17f, Color.WHITE, true))
+        masterCol.addView(stateTv)
+        val masterSw = styledSwitch(p.enabled) {
+            p.enabled = it
+            stateTv.text = if (it) "Włączona" else "Wyłączona"
+        }
+        masterRow.addView(masterCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        masterRow.addView(masterSw)
+        masterRow.setOnClickListener { masterSw.toggle() }
+        val sep = View(this).apply { setBackgroundColor(Color.parseColor("#33FFFFFF")) }
+        header.addView(sep, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
+        header.addView(masterRow)
+        content.addView(header)
+
+        // ---------- Samochód
+        section(content, "Samochód")
+        val car = card(content)
+        if (p.devAddr.isEmpty()) {
+            car.addView(tv("Nie wybrano auta", 18f, cWarn, true))
+            car.addView(tv("Wybierz sparowane urządzenie Bluetooth swojego Jeepa.", 12f, cDim))
+        } else {
+            car.addView(tv(p.devName, 18f, cText, true))
+            car.addView(tv(p.devAddr, 12f, cDim))
+        }
+        car.addView(tv(
+            if (p.lastEvent.isEmpty()) "Ostatnie zdarzenie: jeszcze nic nie dotarło"
+            else "Ostatnie zdarzenie: ${p.lastEvent}",
+            11f, cDim
+        ).apply { setPadding(0, dp(10), 0, 0) })
+        fullWidth(car, styledButton(if (p.devAddr.isEmpty()) "Wybierz auto z listy" else "Zmień auto", true) {
             if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
             } else {
                 pickDevice()
             }
-        }
+        }, 12)
+        space(car, 4)
 
-        // --- Co uruchamiać ---
-        title("Co uruchamiać po połączeniu")
-        check("Spotify" + if (installed(Launcher.SPOTIFY)) "" else " (nie znaleziono aplikacji)", p.spotify) { p.spotify = it }
-        check("Yanosik" + if (installed(Launcher.YANOSIK)) "" else " (nie znaleziono aplikacji)", p.yanosik) { p.yanosik = it }
-        check("Nawigacja (Mapy Google)" + if (installed(Launcher.MAPS)) "" else " (nie znaleziono aplikacji)", p.nav) { p.nav = it }
-        check("Wciśnij Play w Spotify (eksperymentalne)", p.playSpotify) { p.playSpotify = it }
+        // ---------- Aplikacje
+        section(content, "Po połączeniu")
+        val apps = card(content)
+        toggleRow(apps, "Spotify", if (installed(Launcher.SPOTIFY)) "Zainstalowany" else "Nie znaleziono aplikacji", p.spotify) { p.spotify = it }
+        divider(apps)
+        toggleRow(apps, "Yanosik", if (installed(Launcher.YANOSIK)) "Zainstalowany" else "Nie znaleziono aplikacji", p.yanosik) { p.yanosik = it }
+        divider(apps)
+        toggleRow(apps, "Nawigacja", if (installed(Launcher.MAPS)) "Mapy Google" else "Nie znaleziono Map Google", p.nav) { p.nav = it }
+        divider(apps)
+        toggleRow(apps, "Play w Spotify", "Wciska Play po uruchomieniu (eksperymentalne)", p.playSpotify) { p.playSpotify = it }
 
-        // --- Reguły godzinowe ---
-        title("Automatyczny cel nawigacji")
-        label("Jeśli w podanych godzinach nie ma aktywnej trasy, nawigacja ruszy do celu.")
+        section(content, "Po wyjściu z auta")
+        val after = card(content)
+        toggleRow(after, "Zamknij Yanosika", "Zatrzymuje aplikację po rozłączeniu z autem", p.stopYanosik) { p.stopYanosik = it }
+
+        // ---------- Cele nawigacji
+        section(content, "Automatyczny cel nawigacji")
         for (i in 0..1) {
             val r = p.rule(i)
-            title("Cel ${i + 1}")
-            check("Włączony", r.on) { p.sp.edit().putBoolean("r${i}_on", it).apply() }
-            check("Tylko dni robocze (pn–pt)", r.weekdays) { p.sp.edit().putBoolean("r${i}_wd", it).apply() }
-            button("Od: ${fmt(r.from)}") {
+            val c = card(content)
+            toggleRow(c, "Cel ${i + 1}", "W podanych godzinach, gdy nie ma aktywnej trasy", r.on) {
+                p.sp.edit().putBoolean("r${i}_on", it).apply()
+            }
+            divider(c)
+            toggleRow(c, "Tylko dni robocze", "Poniedziałek – piątek", r.weekdays) {
+                p.sp.edit().putBoolean("r${i}_wd", it).apply()
+            }
+            val times = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            times.addView(styledButton("Od  ${fmt(r.from)}", false) {
                 pickTime(r.from) { m -> p.sp.edit().putInt("r${i}_from", m).apply(); refresh() }
-            }
-            button("Do: ${fmt(r.to)}") {
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            times.addView(styledButton("Do  ${fmt(r.to)}", false) {
                 pickTime(r.to) { m -> p.sp.edit().putInt("r${i}_to", m).apply(); refresh() }
-            }
-            label("Adres lub współrzędne:")
-            root.addView(EditText(this).apply {
-                hint = "np. Piotrkowska 1, Łódź  albo  51.7592,19.4560"
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+            fullWidth(c, times, 10)
+            val field = EditText(this).apply {
+                hint = "Adres lub współrzędne"
+                setHintTextColor(cDim)
+                setTextColor(cText)
+                textSize = 15f
+                isSingleLine = true
+                background = rounded(Color.parseColor("#10141A"), 12, cStroke, 1)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
                 setText(r.dest)
                 addTextChangedListener(object : TextWatcher {
                     override fun afterTextChanged(s: Editable?) {
                         p.sp.edit().putString("r${i}_dest", s.toString()).apply()
                     }
-                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c2: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c2: Int) {}
                 })
+            }
+            fullWidth(c, field, 10)
+            c.addView(tv("np. Piotrkowska 1, Łódź  lub  51.7592,19.4560", 11f, cDim).apply {
+                setPadding(dp(4), dp(6), 0, dp(4))
             })
         }
 
-        // --- Uprawnienia ---
-        title("Uprawnienia")
+        // ---------- Uprawnienia
+        section(content, "Uprawnienia")
+        val perms = card(content)
         val btOk = checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         val overlayOk = Settings.canDrawOverlays(this)
         val listenerOk = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this, NavListener::class.java))
         val battOk = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        val a11yOk = ForceStopService.isEnabled(this)
 
-        label((if (btOk) "✓" else "✗") + " Bluetooth (wykrywanie połączenia)")
-        if (!btOk) button("Przyznaj") {
+        permRow(perms, btOk, "Bluetooth", "Potrzebne do wykrycia połączenia z autem") {
             requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
         }
-
-        label((if (overlayOk) "✓" else "✗") + " Wyświetlanie nad innymi aplikacjami (wymagane do startu z tła)")
-        if (!overlayOk) button("Przyznaj") {
+        divider(perms)
+        permRow(perms, overlayOk, "Wyświetlanie nad innymi aplikacjami", "Wymagane do uruchamiania aplikacji z tła") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
-
-        label((if (listenerOk) "✓" else "✗") + " Dostęp do powiadomień (wykrywanie aktywnej trasy w Mapach)")
-        if (!listenerOk) button("Przyznaj") {
+        divider(perms)
+        permRow(perms, listenerOk, "Dostęp do powiadomień", "Pozwala wykryć aktywną trasę w Mapach") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-
-        label((if (battOk) "✓" else "✗") + " Bez ograniczeń baterii (zalecane na Oppo/ColorOS)")
-        if (!battOk) button("Otwórz ustawienia baterii") {
+        divider(perms)
+        permRow(perms, battOk, "Bez ograniczeń baterii", "Zalecane na Oppo / ColorOS") {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+        divider(perms)
+        permRow(
+            perms, a11yOk, "Ułatwienia dostępu",
+            "Pewne zatrzymanie Yanosika. Jeśli opcja jest wyszarzona: Ustawienia → Aplikacje → Jeep Auto → ⋮ → Zezwól na ustawienia z ograniczeniami"
+        ) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
 
-        // --- Test ---
-        title("Test")
-        button("Uruchom teraz (jak po połączeniu)") { Launcher.run(this) }
+        // ---------- Test
+        section(content, "Test")
+        val test = card(content)
+        fullWidth(test, styledButton("Uruchom teraz", true) { Launcher.run(this) }, 8)
+        fullWidth(test, styledButton("Zatrzymaj Yanosika teraz", false) { Launcher.stopYanosik(this) }, 8)
+        space(test, 4)
 
-        return ScrollView(this).apply { addView(root) }
+        content.addView(tv("Jeep Auto Launcher v${BuildConfig.VERSION_NAME}", 11f, cDim).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        return sv
     }
 
     @SuppressLint("MissingPermission")
