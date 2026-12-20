@@ -7,7 +7,8 @@ class Rule(
     val from: Int,      // minuty od północy
     val to: Int,
     val dest: String,
-    val weekdays: Boolean
+    val weekdays: Boolean,
+    val geo: String        // "lat,lng" wybrane z podpowiedzi albo puste
 )
 
 class Prefs(ctx: Context) {
@@ -61,11 +62,18 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("lastRun", 0L)
         set(v) { sp.edit().putLong("lastRun", v).apply() }
 
-    fun rule(i: Int) = Rule(
-        sp.getBoolean("r${i}_on", false),
-        sp.getInt("r${i}_from", if (i == 0) 6 * 60 else 14 * 60),
-        sp.getInt("r${i}_to", if (i == 0) 9 * 60 else 18 * 60),
-        sp.getString("r${i}_dest", "") ?: "",
-        sp.getBoolean("r${i}_wd", true)
-    )
+    fun rule(i: Int): Rule {
+        val dest = sp.getString("r${i}_dest", "") ?: ""
+        // Współrzędne obowiązują tylko, gdy tekst nadal jest tym, który je zwrócił.
+        val geoText = sp.getString("r${i}_geoText", "") ?: ""
+        val geo = if (geoText.isNotEmpty() && geoText == dest) sp.getString("r${i}_geo", "") ?: "" else ""
+        return Rule(
+            sp.getBoolean("r${i}_on", false),
+            sp.getInt("r${i}_from", if (i == 0) 6 * 60 else 14 * 60),
+            sp.getInt("r${i}_to", if (i == 0) 9 * 60 else 18 * 60),
+            dest,
+            sp.getBoolean("r${i}_wd", true),
+            geo
+        )
+    }
 }

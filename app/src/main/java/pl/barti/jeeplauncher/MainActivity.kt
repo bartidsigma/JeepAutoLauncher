@@ -17,6 +17,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.Editable
@@ -334,6 +336,35 @@ class MainActivity : Activity() {
                 pickTime(r.to) { m -> p.sp.edit().putInt("r${i}_to", m).apply(); refresh() }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
             fullWidth(c, times, 10)
+            // --- Pole adresu z podpowiedziami i potwierdzeniem
+            val status = tv("", 12f, cDim).apply { setPadding(dp(4), dp(8), dp(4), dp(2)) }
+            val sugBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val main = Handler(Looper.getMainLooper())
+            var pendingSearch: Runnable? = null
+            var suppress = false
+
+            fun showStatus(ok: Boolean?, msg: String) {
+                status.text = msg
+                status.setTextColor(if (ok == true) cOk else if (ok == false) cWarn else cDim)
+            }
+
+            // geo puste = adres nieweryfikowany; wtedy Mapy dostaną tekst tak, jak wpisany.
+            fun saveDest(text: String, geo: String) {
+                p.sp.edit()
+                    .putString("r${i}_dest", text)
+                    .putString("r${i}_geo", geo)
+                    .putString("r${i}_geoText", if (geo.isEmpty()) "" else text)
+                    .apply()
+            }
+
+            if (r.dest.isBlank()) {
+                showStatus(null, "Zacznij wpisywać adres, a podpowiem pasujące miejsca.")
+            } else if (r.geo.isNotEmpty()) {
+                showStatus(true, "✓ Zapisano. Nawigacja ruszy dokładnie tutaj.")
+            } else {
+                showStatus(null, "Adres zostanie przekazany do Map tak, jak wpisany. Zmień go, by zobaczyć podpowiedzi.")
+            }
+
             val field = EditText(this).apply {
                 hint = "Adres lub współrzędne"
                 setHintTextColor(cDim)
@@ -343,18 +374,80 @@ class MainActivity : Activity() {
                 background = rounded(Color.parseColor("#10141A"), 12, cStroke, 1)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 setText(r.dest)
-                addTextChangedListener(object : TextWatcher {
-                    override fun afterTextChanged(s: Editable?) {
-                        p.sp.edit().putString("r${i}_dest", s.toString()).apply()
-                    }
-                    override fun beforeTextChanged(s: CharSequence?, st: Int, c2: Int, a: Int) {}
-                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c2: Int) {}
-                })
             }
-            fullWidth(c, field, 10)
-            c.addView(tv("np. Piotrkowska 1, Łódź  lub  51.7592,19.4560", 11f, cDim).apply {
-                setPadding(dp(4), dp(6), 0, dp(4))
+
+            fun addSuggestion(h: AddressSuggest.Hit) {
+                val row = TextView(this).apply {
+                    text = h.label
+                    textSize = 14f
+                    setTextColor(cText)
+                    background = rounded(cField, 12, cStroke, 1)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setOnClickListener {
+                        suppress = true
+                        field.setText(h.label)
+                        field.setSelection(field.text.length)
+                        suppress = false
+                        saveDest(h.label, "${h.lat},${h.lng}")
+                        sugBox.removeAllViews()
+                        showStatus(true, "✓ Wybrano. Nawigacja ruszy dokładnie tutaj.")
+                    }
+                }
+                sugBox.addView(row, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) })
+            }
+
+            field.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) {
+                    if (suppress) return
+                    val text = s.toString()
+                    // Ręczna zmiana unieważnia wcześniej wybrane współrzędne.
+                    saveDest(text, "")
+                    pendingSearch?.let { main.removeCallbacks(it) }
+                    sugBox.removeAllViews()
+                    val q = text.trim()
+                    if (q.isEmpty()) {
+                        showStatus(null, "Zacznij wpisywać adres, a podpowiem pasujące miejsca.")
+                        return
+                    }
+                    val coords = AddressSuggest.parseCoords(q)
+                    if (coords != null) {
+                        saveDest(text, "${coords.lat},${coords.lng}")
+                        showStatus(true, "✓ Współrzędne rozpoznane: ${coords.lat}, ${coords.lng}")
+                        return
+                    }
+                    if (q.length < 3) {
+                        showStatus(null, "Wpisuj dalej…")
+                        return
+                    }
+                    showStatus(null, "Szukam…")
+                    // Czekamy chwilę po ostatniej literze, żeby nie pytać o każdą z osobna.
+                    val run = Runnable {
+                        AddressSuggest.search(this@MainActivity, q) { hits ->
+                            if (q != field.text.toString().trim()) return@search
+                            sugBox.removeAllViews()
+                            if (hits == null) {
+                                showStatus(null, "Podpowiedzi są niedostępne na tym telefonie. Adres trafi do Map tak, jak wpisany.")
+                            } else if (hits.isEmpty()) {
+                                showStatus(false, "✗ Nie znaleziono takiego adresu. Sprawdź pisownię.")
+                            } else {
+                                showStatus(null, "Wybierz podpowiedź, żeby potwierdzić adres:")
+                                hits.forEach { addSuggestion(it) }
+                            }
+                        }
+                    }
+                    pendingSearch = run
+                    main.postDelayed(run, 700)
+                }
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c2: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c2: Int) {}
             })
+
+            fullWidth(c, field, 10)
+            c.addView(status)
+            c.addView(sugBox)
+            space(c, 4)
         }
 
         // ---------- Uprawnienia

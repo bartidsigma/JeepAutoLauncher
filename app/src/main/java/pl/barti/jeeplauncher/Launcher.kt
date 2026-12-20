@@ -147,7 +147,7 @@ object Launcher {
             if (!r.on || r.dest.isBlank()) continue
             if (r.weekdays && !workday) continue
             val inWindow = if (r.from <= r.to) now in r.from..r.to else now >= r.from || now <= r.to
-            if (inWindow) return r.dest.trim()
+            if (inWindow) return if (r.geo.isNotEmpty()) r.geo else r.dest.trim()
         }
         return null
     }
