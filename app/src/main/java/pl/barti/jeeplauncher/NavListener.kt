@@ -29,6 +29,7 @@ class NavListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         instance = this
+        AppLog.info(this, "Serwis powiadomień połączony")
     }
 
     override fun onListenerDisconnected() {

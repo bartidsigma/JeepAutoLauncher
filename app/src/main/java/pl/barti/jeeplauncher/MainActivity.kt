@@ -37,6 +37,9 @@ class MainActivity : Activity() {
 
     private lateinit var p: Prefs
     private var scroll: ScrollView? = null
+    private var nameDialogShown = false
+    private var taps = 0
+    private var lastTap = 0L
 
     // Paleta. Jedna ciemna, spójna z ikoną: granat/fiolet jako akcent.
     private val cBg = Color.parseColor("#0E1116")
@@ -57,6 +60,40 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        if (p.userName.isEmpty()) askName()
+    }
+
+    /** Przy pierwszym otwarciu prosimy o nazwę (widać ją w raporcie diagnostycznym). */
+    private fun askName() {
+        if (nameDialogShown) return
+        nameDialogShown = true
+        val input = EditText(this).apply {
+            hint = "np. Bartek"
+            isSingleLine = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Jak się nazywasz?")
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton("Zapisz") { _, _ ->
+                p.userName = input.text.toString().trim().ifEmpty { "Kierowca" }
+                nameDialogShown = false
+                refresh()
+            }
+            .show()
+    }
+
+    /** 7 szybkich dotknięć w nagłówek włącza panel admina. */
+    private fun onHeaderTap() {
+        val now = System.currentTimeMillis()
+        taps = if (now - lastTap < 1500) taps + 1 else 1
+        lastTap = now
+        if (taps >= 7) {
+            taps = 0
+            p.adminEnabled = true
+            refresh()
+            startActivity(Intent(this, AdminActivity::class.java))
+        }
     }
 
     /** Przebudowa ekranu z zachowaniem pozycji przewijania. */
@@ -250,7 +287,11 @@ class MainActivity : Activity() {
             background = rounded(Color.parseColor("#33FFFFFF"), 20)
             setPadding(dp(12), dp(5), dp(12), dp(5))
         })
+        header.setOnClickListener { onHeaderTap() }
         header.addView(topRow)
+        if (p.userName.isNotEmpty()) {
+            header.addView(tv("Cześć, ${p.userName}", 15f, Color.WHITE, true).apply { setPadding(0, dp(4), 0, 0) })
+        }
         header.addView(tv("Spotify, Yanosik i nawigacja startują same po połączeniu z autem.", 13f,
             Color.parseColor("#D5DDFF")).apply { setPadding(0, dp(6), 0, dp(14)) })
 
@@ -489,6 +530,12 @@ class MainActivity : Activity() {
         fullWidth(test, styledButton("Uruchom teraz", true) { Launcher.run(this) }, 8)
         fullWidth(test, styledButton("Zatrzymaj Yanosika teraz", false) { Launcher.stopYanosik(this) }, 8)
         space(test, 4)
+
+        if (p.adminEnabled) {
+            fullWidth(content, styledButton("Panel admina", false) {
+                startActivity(Intent(this, AdminActivity::class.java))
+            }, 16)
+        }
 
         content.addView(tv("Jeep Auto Launcher v${BuildConfig.VERSION_NAME}", 11f, cDim).apply {
             gravity = Gravity.CENTER

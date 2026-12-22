@@ -1,4 +1,4 @@
-# Jeep Auto Launcher v1.4.0
+# Jeep Auto Launcher v1.5.0
 
 Aplikacja na Androida, która po połączeniu telefonu z Bluetooth samochodu sama uruchamia Spotify, Yanosika i nawigację, a po wyjściu z auta zamyka Yanosika. Powstała z myślą o Jeepie Compass z Android Auto, ale działa z każdym autem, które łączy się z telefonem przez Bluetooth.
 
@@ -29,6 +29,10 @@ Po uruchomieniu Spotify aplikacja wysyła polecenie „odtwarzaj". Działa zale�
 
 **Diagnostyka**
 W sekcji „Samochód" widać ostatnie zdarzenie Bluetooth: połączono lub rozłączono, nazwę urządzenia, jego adres i godzinę. Przyciski w sekcji „Test" pozwalają sprawdzić uruchamianie i zamykanie bez wsiadania do auta.
+
+## Panel admina
+
+Dotknij 7 razy szybko nagłówka na górze ekranu. Panel pokazuje stan uprawnień, serwisów i aplikacji, wynik ostatniego zatrzymania Yanosika oraz dziennik zdarzeń i błędów, który można skopiować lub udostępnić. Można w nim też zmienić nazwę użytkownika. Wyłącza się go przełącznikiem na górze panelu. Dziennik zostaje na telefonie, dopóki go sam nie udostępnisz.
 
 ## Wymagania
 

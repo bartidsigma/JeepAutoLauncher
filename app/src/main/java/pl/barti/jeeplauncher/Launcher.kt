@@ -42,7 +42,8 @@ object Launcher {
             lp.gravity = Gravity.TOP or Gravity.START
             wm.addView(v, lp)
             v
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.error(app, "Nie udało się dodać okienka nad aplikacjami", e)
             null
         }
     }
@@ -59,6 +60,10 @@ object Launcher {
         val app = context.applicationContext
         val p = Prefs(app)
         val h = Handler(Looper.getMainLooper())
+        AppLog.info(app, "Start sekwencji uruchamiania")
+        if (!Settings.canDrawOverlays(app)) {
+            AppLog.warn(app, "Brak uprawnienia wyświetlania nad innymi: system może zablokować start z tła")
+        }
         val overlay = addOverlay(app)
 
         // Kolejne aplikacje z przerwami, żeby każda zdążyła wstać.
@@ -72,29 +77,23 @@ object Launcher {
     }
 
     /**
-     * Zatrzymanie Yanosika, dwustopniowo:
-     * 1) prośba do systemu o ubicie procesów w tle (działa, gdy nie ma usługi pierwszoplanowej),
-     * 2) kliknięcie "Wymuś zatrzymanie" w Ustawieniach przez ForceStopService.
-     *
-     * Ekran Ustawień da się obsłużyć tylko przy włączonym i odblokowanym ekranie. Jeśli telefon
-     * jest zgaszony lub zablokowany (zwykle tuż po wyjściu z auta), zadanie czeka do odblokowania.
+     * Najpierw prośba o ubicie procesów w tle (nie działa na usługi pierwszoplanowe),
+     * potem "Wymuś zatrzymanie" w Ustawieniach (ForceStopService).
      */
     fun stopYanosik(ctx: Context) {
         val app = ctx.applicationContext
         try {
             app.getSystemService(ActivityManager::class.java).killBackgroundProcesses(YANOSIK)
-        } catch (_: Exception) {
+            AppLog.info(app, "Poproszono system o zakończenie Yanosika w tle")
+        } catch (e: Exception) {
+            AppLog.error(app, "Nie udało się zakończyć procesów Yanosika", e)
         }
-        if (!ForceStopService.isEnabled(app)) return
-
-        ForceStopService.request(YANOSIK)
-        val pm = app.getSystemService(PowerManager::class.java)
-        val km = app.getSystemService(KeyguardManager::class.java)
-        if (pm.isInteractive && !km.isKeyguardLocked) {
-            openAppSettings(app, YANOSIK)
-        } else {
-            ForceStopService.armUnlock()
+        if (!ForceStopService.isEnabled(app)) {
+            AppLog.error(app, "Ułatwienia dostępu są wyłączone: nie mogę wymusić zatrzymania Yanosika")
+            Prefs(app).lastStop = "[BŁĄD] Ułatwienia dostępu wyłączone"
+            return
         }
+        ForceStopService.request(app)
     }
 
     /** Otwiera ekran informacji o aplikacji (z niewidocznym okienkiem, by ominąć blokadę startu z tła). */
@@ -105,24 +104,34 @@ object Launcher {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.error(app, "Nie można otworzyć ekranu aplikacji w Ustawieniach", e)
         }
         Handler(Looper.getMainLooper()).postDelayed({ removeOverlay(app, overlay) }, STOP_MS - 500)
     }
 
     private fun open(ctx: Context, pkg: String) {
         try {
-            val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return
+            val i = ctx.packageManager.getLaunchIntentForPackage(pkg)
+            if (i == null) {
+                AppLog.error(ctx, "Nie znaleziono aplikacji $pkg")
+                return
+            }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
-        } catch (_: Exception) {
+            // Android nie potwierdza, czy okno się pokazało, więc to tylko "wysłano".
+            AppLog.info(ctx, "Wysłano uruchomienie: $pkg")
+        } catch (e: Exception) {
+            AppLog.error(ctx, "Nie udało się uruchomić $pkg", e)
         }
     }
 
     private fun navigate(ctx: Context, p: Prefs) {
         try {
             val dest = matchDestination(p)
-            val i = if (dest != null && !NavListener.isNavActive()) {
+            val active = NavListener.isNavActive()
+            AppLog.info(ctx, "Nawigacja: cel z reguły ${if (dest != null) "jest" else "brak"}, aktywna trasa ${if (active) "tak" else "nie"}")
+            val i = if (dest != null && !active) {
                 Intent(
                     Intent.ACTION_VIEW,
                     Uri.parse("google.navigation:q=" + Uri.encode(dest) + "&mode=d")
@@ -132,7 +141,9 @@ object Launcher {
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
-        } catch (_: Exception) {
+            AppLog.info(ctx, "Wysłano uruchomienie Map")
+        } catch (e: Exception) {
+            AppLog.error(ctx, "Nie udało się uruchomić nawigacji", e)
         }
     }
 

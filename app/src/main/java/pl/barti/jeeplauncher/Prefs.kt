@@ -54,6 +54,23 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("lastConnect", 0L)
         set(v) { sp.edit().putLong("lastConnect", v).apply() }
 
+    var userName: String
+        get() = sp.getString("userName", "") ?: ""
+        set(v) { sp.edit().putString("userName", v).apply() }
+
+    var adminEnabled: Boolean
+        get() = sp.getBoolean("adminEnabled", false)
+        set(v) { sp.edit().putBoolean("adminEnabled", v).apply() }
+
+    /** Czas zlecenia zatrzymania Yanosika; 0 = brak zadania. */
+    var stopAt: Long
+        get() = sp.getLong("stopAt", 0L)
+        set(v) { sp.edit().putLong("stopAt", v).apply() }
+
+    var lastStop: String
+        get() = sp.getString("lastStop", "") ?: ""
+        set(v) { sp.edit().putString("lastStop", v).apply() }
+
     var lastEvent: String
         get() = sp.getString("lastEvent", "") ?: ""
         set(v) { sp.edit().putString("lastEvent", v).apply() }

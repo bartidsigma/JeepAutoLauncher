@@ -14,11 +14,16 @@
     </queries>
 
     <application
+        android:name=".JeepApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Jeep Auto"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/AppTheme">
+
+        <activity
+            android:name=".AdminActivity"
+            android:exported="false" />
 
         <activity
             android:name=".MainActivity"

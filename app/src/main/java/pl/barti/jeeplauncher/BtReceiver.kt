@@ -39,13 +39,15 @@ class BtReceiver : BroadcastReceiver() {
 
         if (!p.enabled || p.devAddr.isEmpty() || !addr.equals(p.devAddr, ignoreCase = true)) return
 
+        AppLog.info(context, "Auto: ${p.lastEvent}")
+
         val h = Handler(Looper.getMainLooper())
         val now = System.currentTimeMillis()
 
         if (connected) {
             p.lastConnect = now
             // Wróciłeś do auta: odwołaj oczekujące zatrzymanie Yanosika.
-            ForceStopService.cancel()
+            ForceStopService.cancel(context)
 
             // Samochód zgłasza kilka połączeń (audio, telefon...), więc jedno uruchomienie na minutę.
             if (now - p.lastRun < 60_000) return
@@ -62,6 +64,7 @@ class BtReceiver : BroadcastReceiver() {
             h.postDelayed({
                 // Krótkie przerwy w łączności nie powinny zamykać Yanosika.
                 if (p.lastConnect > now) {
+                    AppLog.info(context, "Ponownie połączono: nie zamykam Yanosika")
                     pending.finish()
                 } else {
                     Launcher.stopYanosik(context)
