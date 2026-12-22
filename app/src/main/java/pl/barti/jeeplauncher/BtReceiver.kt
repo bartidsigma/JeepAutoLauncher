@@ -57,6 +57,7 @@ class BtReceiver : BroadcastReceiver() {
             Wake.hold(context, Launcher.TOTAL_MS + 1500L, p.wakeScreen)
             val pending = goAsync()
             Launcher.run(context)
+            h.postDelayed({ CloudSync.upload(context) }, 5000)
             h.postDelayed({ pending.finish() }, Launcher.TOTAL_MS)
         } else if (p.stopYanosik) {
             Wake.hold(context, 3000L + Launcher.STOP_MS + 1000L, false)

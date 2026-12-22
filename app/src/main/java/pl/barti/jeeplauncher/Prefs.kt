@@ -54,6 +54,27 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("lastConnect", 0L)
         set(v) { sp.edit().putLong("lastConnect", v).apply() }
 
+    /** 0 = jeszcze nie pytano, 1 = zgoda na wysyłanie, 2 = brak zgody. */
+    var cloudConsent: Int
+        get() = sp.getInt("cloudConsent", 0)
+        set(v) { sp.edit().putInt("cloudConsent", v).apply() }
+
+    var refreshToken: String
+        get() = sp.getString("refreshToken", "") ?: ""
+        set(v) { sp.edit().putString("refreshToken", v).apply() }
+
+    var cloudUid: String
+        get() = sp.getString("cloudUid", "") ?: ""
+        set(v) { sp.edit().putString("cloudUid", v).apply() }
+
+    var lastUpload: Long
+        get() = sp.getLong("lastUpload", 0L)
+        set(v) { sp.edit().putLong("lastUpload", v).apply() }
+
+    var lastUploadResult: String
+        get() = sp.getString("lastUploadResult", "") ?: ""
+        set(v) { sp.edit().putString("lastUploadResult", v).apply() }
+
     var userName: String
         get() = sp.getString("userName", "") ?: ""
         set(v) { sp.edit().putString("userName", v).apply() }

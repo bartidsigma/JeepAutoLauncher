@@ -206,6 +206,7 @@ class ForceStopService : AccessibilityService() {
         p.lastStop = "$level $msg"
         p.stopAt = 0L
         stopWork()
+        CloudSync.upload(this, force = true)
         h.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 500)
     }
 

@@ -1,22 +1,14 @@
 package pl.barti.jeeplauncher
 
-import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.NotificationManager
-import android.bluetooth.BluetoothManager
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
-import android.location.Geocoder
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -28,8 +20,6 @@ import android.widget.Toast
 
 /** Panel diagnostyczny: stan uprawnień, aplikacji i dziennik zdarzeń. */
 class AdminActivity : Activity() {
-
-    private class Check(val ok: Boolean, val title: String, val detail: String = "")
 
     private lateinit var p: Prefs
     private var onlyProblems = false
@@ -72,39 +62,6 @@ class AdminActivity : Activity() {
         })
     }
 
-    private fun checks(): List<Check> {
-        val adapter = getSystemService(BluetoothManager::class.java).adapter
-        val listener = getSystemService(NotificationManager::class.java)
-            .isNotificationListenerAccessGranted(ComponentName(this, NavListener::class.java))
-        fun app(name: String, pkg: String) =
-            Check(packageManager.getLaunchIntentForPackage(pkg) != null, "Zainstalowany: $name")
-        return listOf(
-            Check(p.enabled, "Automatyka włączona"),
-            Check(adapter?.isEnabled == true, "Bluetooth włączony"),
-            Check(
-                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED,
-                "Uprawnienie Bluetooth"
-            ),
-            Check(p.devAddr.isNotEmpty(), "Wybrane auto", p.devName),
-            Check(p.lastEvent.isNotEmpty(), "Zdarzenia Bluetooth docierają", p.lastEvent),
-            Check(Settings.canDrawOverlays(this), "Wyświetlanie nad innymi aplikacjami"),
-            Check(listener, "Dostęp do powiadomień"),
-            Check(NavListener.instance != null, "Serwis powiadomień połączony"),
-            Check(
-                getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
-                "Bez ograniczeń baterii"
-            ),
-            Check(ForceStopService.isEnabled(this), "Ułatwienia dostępu włączone"),
-            Check(ForceStopService.isConnected(), "Serwis ułatwień dostępu połączony"),
-            app("Yanosik", Launcher.YANOSIK),
-            app("Spotify", Launcher.SPOTIFY),
-            app("Mapy Google", Launcher.MAPS),
-            Check(Geocoder.isPresent(), "Podpowiedzi adresów dostępne"),
-            Check(!p.lastStop.startsWith("[BŁĄD]"), "Ostatnie zatrzymanie Yanosika",
-                p.lastStop.ifEmpty { "jeszcze nie było" })
-        )
-    }
-
     private fun logLines(): List<String> {
         val all = AppLog.read(this).lines().filter { it.isNotBlank() }
         val list = if (onlyProblems) all.filter { "[BŁĄD]" in it || "[UWAGA]" in it } else all
@@ -114,7 +71,7 @@ class AdminActivity : Activity() {
     private fun report(): String {
         val head = "Jeep Auto ${BuildConfig.VERSION_NAME}, ${Build.MANUFACTURER} ${Build.MODEL}, " +
             "Android ${Build.VERSION.RELEASE}, użytkownik: ${p.userName}"
-        val state = checks().joinToString("\n") { "${if (it.ok) "OK " else "NIE"} ${it.title} ${it.detail}" }
+        val state = Diagnostics.format(Diagnostics.checks(this))
         return "$head\n\n$state\n\n${AppLog.read(this).takeLast(60_000)}"
     }
 
@@ -158,8 +115,32 @@ class AdminActivity : Activity() {
             }
         }
 
+        title(root, "Panel zdalny")
+        root.addView(Switch(this).apply {
+            text = "Wysyłaj diagnostykę do autora"
+            setTextColor(cText)
+            isChecked = p.cloudConsent == 1
+            setOnCheckedChangeListener { _, on ->
+                p.cloudConsent = if (on) 1 else 2
+                if (on) CloudSync.upload(this@AdminActivity, force = true) { build() }
+            }
+        })
+        root.addView(tv(p.lastUploadResult.ifEmpty { "Jeszcze nic nie wysłano" }, 12f, cDim))
+        button(root, "Wyślij teraz") {
+            CloudSync.upload(this, force = true) {
+                Toast.makeText(this, it, Toast.LENGTH_LONG).show()
+                build()
+            }
+        }
+        button(root, "Usuń moje dane z chmury") {
+            CloudSync.delete(this) {
+                Toast.makeText(this, it, Toast.LENGTH_LONG).show()
+                build()
+            }
+        }
+
         title(root, "Stan")
-        checks().forEach {
+        Diagnostics.checks(this).forEach {
             root.addView(tv((if (it.ok) "✓ " else "✗ ") + it.title, 15f, if (it.ok) cOk else cBad).apply {
                 setPadding(0, dp(5), 0, 0)
             })

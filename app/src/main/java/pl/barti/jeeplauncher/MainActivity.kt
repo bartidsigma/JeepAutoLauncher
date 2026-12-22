@@ -60,7 +60,39 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
-        if (p.userName.isEmpty()) askName()
+        if (p.userName.isEmpty()) {
+            askName()
+        } else if (p.cloudConsent == 0) {
+            askConsent()
+        } else {
+            CloudSync.upload(this)
+        }
+    }
+
+    /** Nic nie wychodzi z telefonu bez wyraźnej zgody. */
+    private fun askConsent() {
+        if (nameDialogShown) return
+        nameDialogShown = true
+        AlertDialog.Builder(this)
+            .setTitle("Wysyłać diagnostykę?")
+            .setMessage(
+                "Autor aplikacji zobaczy: Twoją nazwę, model telefonu, wersję Androida i aplikacji, " +
+                    "stan uprawnień, nazwy i adresy urządzeń Bluetooth oraz dziennik zdarzeń i błędów " +
+                    "(w tym teksty z ekranu Ustawień, gdy zatrzymanie Yanosika się nie uda). " +
+                    "Dane trafiają do bazy Google Firebase. Możesz to wyłączyć i usunąć dane w panelu admina " +
+                    "(7 dotknięć w nagłówek)."
+            )
+            .setCancelable(false)
+            .setPositiveButton("Zgadzam się") { _, _ ->
+                p.cloudConsent = 1
+                nameDialogShown = false
+                CloudSync.upload(this, force = true)
+            }
+            .setNegativeButton("Nie") { _, _ ->
+                p.cloudConsent = 2
+                nameDialogShown = false
+            }
+            .show()
     }
 
     /** Przy pierwszym otwarciu prosimy o nazwę (widać ją w raporcie diagnostycznym). */
@@ -79,6 +111,7 @@ class MainActivity : Activity() {
                 p.userName = input.text.toString().trim().ifEmpty { "Kierowca" }
                 nameDialogShown = false
                 refresh()
+                if (p.cloudConsent == 0) askConsent()
             }
             .show()
     }

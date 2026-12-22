@@ -61,3 +61,33 @@ jobs:
           tag_name: v${{ steps.v.outputs.version }}
           name: Jeep Auto v${{ steps.v.outputs.version }}
           files: JeepAuto-v${{ steps.v.outputs.version }}.apk
+
+  admin:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Read version
+        id: v
+        shell: bash
+        run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - run: pip install pyinstaller==6.11.1
+
+      - run: pyinstaller --onefile --windowed --name JeepAutoAdmin-v${{ steps.v.outputs.version }} admin/admin.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JeepAutoAdmin-v${{ steps.v.outputs.version }}
+          path: dist/JeepAutoAdmin-v${{ steps.v.outputs.version }}.exe
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: Jeep Auto v${{ steps.v.outputs.version }}
+          files: dist/JeepAutoAdmin-v${{ steps.v.outputs.version }}.exe

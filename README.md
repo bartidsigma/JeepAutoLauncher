@@ -1,4 +1,4 @@
-# Jeep Auto Launcher v1.5.0
+# Jeep Auto Launcher v1.6.0
 
 Aplikacja na Androida, która po połączeniu telefonu z Bluetooth samochodu sama uruchamia Spotify, Yanosika i nawigację, a po wyjściu z auta zamyka Yanosika. Powstała z myślą o Jeepie Compass z Android Auto, ale działa z każdym autem, które łączy się z telefonem przez Bluetooth.
 
@@ -32,7 +32,11 @@ W sekcji „Samochód" widać ostatnie zdarzenie Bluetooth: połączono lub roz�
 
 ## Panel admina
 
-Dotknij 7 razy szybko nagłówka na górze ekranu. Panel pokazuje stan uprawnień, serwisów i aplikacji, wynik ostatniego zatrzymania Yanosika oraz dziennik zdarzeń i błędów, który można skopiować lub udostępnić. Można w nim też zmienić nazwę użytkownika. Wyłącza się go przełącznikiem na górze panelu. Dziennik zostaje na telefonie, dopóki go sam nie udostępnisz.
+Dotknij 7 razy szybko nagłówka na górze ekranu. Panel pokazuje stan uprawnień, serwisów i aplikacji, wynik ostatniego zatrzymania Yanosika oraz dziennik zdarzeń i błędów, który można skopiować lub udostępnić. Można w nim też zmienić nazwę użytkownika. Wyłącza się go przełącznikiem na górze panelu. Dziennik zostaje na telefonie, chyba że go udostępnisz albo zgodzisz się na wysyłanie diagnostyki.
+
+## Panel zdalny (Windows)
+
+`JeepAutoAdmin-v….exe` z zakładki **Releases** pokazuje administratorowi stan uprawnień i dzienniki telefonów, których właściciele wyrazili na to zgodę. Logowanie e-mailem i hasłem konta administratora z Firebase. Windows może ostrzec przed niepodpisanym programem.
 
 ## Wymagania
 
@@ -78,10 +82,11 @@ Aplikacja nie ma żadnej usługi działającej w tle i niczego nie odpytuje. Sys
 
 ## Prywatność
 
-- Aplikacja nie ma uprawnienia INTERNET i nie wysyła żadnych danych. Ustawienia są zapisane tylko na telefonie.
-- Podpowiedzi adresów obsługuje wbudowany mechanizm Androida (Geocoder). Zapytanie o adres wykonuje usługa systemowa, nie aplikacja.
-- Z powiadomień aplikacja sprawdza wyłącznie, czy Mapy mają trwające powiadomienie nawigacji. Nic nie zapisuje i nie czyta treści innych powiadomień.
-- Serwis ułatwień dostępu słucha tylko okien Ustawień i służy wyłącznie do zamknięcia Yanosika.
+- Ustawienia, w tym cele nawigacji, są zapisane na telefonie.
+- Wysyłanie diagnostyki jest wyłączone, dopóki nie wyrazisz zgody. Po zgodzie do bazy Google Firebase trafiają: nazwa użytkownika, model telefonu, wersja Androida i aplikacji, stan uprawnień, nazwy i adresy urządzeń Bluetooth oraz dziennik zdarzeń i błędów. Czyta je tylko administrator. Wyłączysz to i usuniesz dane w panelu admina.
+- Podpowiedzi adresów obsługuje wbudowany mechanizm Androida (Geocoder).
+- Z powiadomień aplikacja sprawdza wyłącznie, czy Mapy mają trwającą nawigację.
+- Serwis ułatwień dostępu służy tylko do zamknięcia Yanosika.
 
 ## Rozwiązywanie problemów
 
