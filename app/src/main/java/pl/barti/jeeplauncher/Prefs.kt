@@ -88,6 +88,11 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("stopAt", 0L)
         set(v) { sp.edit().putLong("stopAt", v).apply() }
 
+    /** Czas odłożonego uruchomienia trasy; 0 = brak. */
+    var navAt: Long
+        get() = sp.getLong("navAt", 0L)
+        set(v) { sp.edit().putLong("navAt", v).apply() }
+
     var lastStop: String
         get() = sp.getString("lastStop", "") ?: ""
         set(v) { sp.edit().putString("lastStop", v).apply() }

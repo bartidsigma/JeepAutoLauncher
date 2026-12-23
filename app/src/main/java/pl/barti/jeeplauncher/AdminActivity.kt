@@ -7,10 +7,11 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.os.Build
 import android.os.Bundle
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -41,24 +42,52 @@ class AdminActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun tv(t: String, size: Float, color: Int) = TextView(this).apply {
+    private fun bg(color: String, radius: Int) = GradientDrawable().apply {
+        setColor(Color.parseColor(color))
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun tv(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = t
         textSize = size
         setTextColor(color)
+        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
-    private fun button(parent: LinearLayout, label: String, onClick: () -> Unit) {
-        parent.addView(Button(this).apply {
+    private fun add(parent: LinearLayout, v: android.view.View, top: Int = 0) {
+        parent.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
+    }
+
+    private fun card(root: LinearLayout, title: String): LinearLayout {
+        add(root, tv(title.uppercase(), 12f, cDim, true).apply { letterSpacing = 0.08f }, 20)
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bg("#171B22", 20)
+            setPadding(dp(16), dp(12), dp(16), dp(14))
+        }
+        add(root, c, 8)
+        return c
+    }
+
+    private fun button(parent: LinearLayout, label: String, color: String = "#232A36", onClick: () -> Unit) {
+        add(parent, Button(this).apply {
             text = label
             isAllCaps = false
+            setTextColor(cText)
+            background = bg(color, 14)
+            stateListAnimator = null
             setOnClickListener { onClick() }
-        })
+        }, 8)
     }
 
-    private fun title(parent: LinearLayout, t: String) {
-        parent.addView(tv(t, 18f, cText).apply {
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(20), 0, dp(8))
+    private fun toggle(parent: LinearLayout, label: String, on: Boolean, change: (Boolean) -> Unit) {
+        add(parent, Switch(this).apply {
+            text = label
+            textSize = 16f
+            setTextColor(cText)
+            isChecked = on
+            setPadding(0, dp(6), 0, dp(6))
+            setOnCheckedChangeListener { _, v -> change(v) }
         })
     }
 
@@ -75,122 +104,119 @@ class AdminActivity : Activity() {
         return "$head\n\n$state\n\n${AppLog.read(this).takeLast(60_000)}"
     }
 
+    private var scroll: ScrollView? = null
+
     private fun build() {
+        val y = scroll?.scrollY ?: 0
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(32))
+            setPadding(dp(16), dp(12), dp(16), dp(32))
         }
+        val checks = Diagnostics.checks(this)
+        val bad = checks.count { !it.ok }
 
-        root.addView(tv("Panel admina", 26f, cText).apply { typeface = Typeface.DEFAULT_BOLD })
-        root.addView(tv(
-            "v${BuildConfig.VERSION_NAME} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
-            12f, cDim
-        ))
-        root.addView(Switch(this).apply {
-            text = "Panel admina włączony"
-            setTextColor(cText)
-            isChecked = true
-            setPadding(0, dp(14), 0, dp(6))
-            setOnCheckedChangeListener { _, on ->
-                if (!on) {
-                    p.adminEnabled = false
-                    finish()
-                }
-            }
-        })
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#2E5BFF"), Color.parseColor("#6B3CFF"))
+            ).apply { cornerRadius = dp(28).toFloat() }
+            setPadding(dp(20), dp(18), dp(20), dp(16))
+        }
+        add(header, tv("Panel admina", 26f, Color.WHITE, true))
+        add(header, tv("v${BuildConfig.VERSION_NAME} · ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", 12f, Color.WHITE), 2)
+        add(header, tv(if (bad == 0) "✓ Wszystko działa" else "Do sprawdzenia: $bad", 18f, Color.WHITE, true), 14)
+        add(root, header)
 
-        title(root, "Nazwa użytkownika")
+        val main = card(root, "Panel")
+        toggle(main, "Panel admina włączony", true) { if (!it) { p.adminEnabled = false; finish() } }
         val name = EditText(this).apply {
             setText(p.userName)
             setTextColor(cText)
             isSingleLine = true
+            background = bg("#10141A", 12)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        root.addView(name)
-        button(root, "Zapisz nazwę") {
+        add(main, name, 8)
+        button(main, "Zapisz nazwę") {
             val n = name.text.toString().trim()
             if (n.isNotEmpty()) {
                 p.userName = n
-                AppLog.info(this, "Zmieniono nazwę użytkownika")
                 Toast.makeText(this, "Zapisano", Toast.LENGTH_SHORT).show()
             }
         }
 
-        title(root, "Panel zdalny")
-        root.addView(Switch(this).apply {
-            text = "Wysyłaj diagnostykę do autora"
-            setTextColor(cText)
-            isChecked = p.cloudConsent == 1
-            setOnCheckedChangeListener { _, on ->
-                p.cloudConsent = if (on) 1 else 2
-                if (on) CloudSync.upload(this@AdminActivity, force = true) { build() }
+        val state = card(root, "Stan")
+        checks.sortedBy { it.ok }.forEach {
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(7), 0, dp(7))
             }
-        })
-        root.addView(tv(p.lastUploadResult.ifEmpty { "Jeszcze nic nie wysłano" }, 12f, cDim))
-        button(root, "Wyślij teraz") {
-            CloudSync.upload(this, force = true) {
-                Toast.makeText(this, it, Toast.LENGTH_LONG).show()
-                build()
-            }
-        }
-        button(root, "Usuń moje dane z chmury") {
-            CloudSync.delete(this) {
-                Toast.makeText(this, it, Toast.LENGTH_LONG).show()
-                build()
-            }
+            val dot = android.view.View(this).apply { background = bg(if (it.ok) "#3DDC97" else "#FF6B7A", 6) }
+            row.addView(dot, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(12) })
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            add(col, tv(it.title, 15f, cText))
+            if (it.detail.isNotEmpty()) add(col, tv(it.detail.take(200), 12f, cDim))
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            add(state, row)
         }
 
-        title(root, "Stan")
-        Diagnostics.checks(this).forEach {
-            root.addView(tv((if (it.ok) "✓ " else "✗ ") + it.title, 15f, if (it.ok) cOk else cBad).apply {
-                setPadding(0, dp(5), 0, 0)
-            })
-            if (it.detail.isNotEmpty()) root.addView(tv(it.detail, 12f, cDim))
+        val tests = card(root, "Testy")
+        button(tests, "Uruchom aplikacje", "#4C7DFF") { Launcher.run(this) }
+        button(tests, "Zatrzymaj Yanosika") { Launcher.stopYanosik(this) }
+
+        val cloud = card(root, "Panel zdalny")
+        toggle(cloud, "Wysyłaj diagnostykę", p.cloudConsent == 1) {
+            p.cloudConsent = if (it) 1 else 2
+            if (it) CloudSync.upload(this, force = true) { build() }
         }
+        add(cloud, tv(p.lastUploadResult.ifEmpty { "Jeszcze nic nie wysłano" }, 12f, cDim))
+        button(cloud, "Wyślij teraz") { CloudSync.upload(this, force = true) { build() } }
+        button(cloud, "Usuń moje dane z chmury") { CloudSync.delete(this) { build() } }
 
-        title(root, "Testy")
-        button(root, "Uruchom aplikacje") { Launcher.run(this) }
-        button(root, "Zatrzymaj Yanosika") { Launcher.stopYanosik(this) }
-
-        title(root, "Dziennik (najnowsze na górze)")
-        root.addView(CheckBox(this).apply {
-            text = "Tylko błędy i ostrzeżenia"
-            setTextColor(cText)
-            isChecked = onlyProblems
-            setOnCheckedChangeListener { _, c ->
-                onlyProblems = c
-                build()
-            }
-        })
-        button(root, "Odśwież") { build() }
-        button(root, "Kopiuj raport") {
+        val log = card(root, "Dziennik")
+        toggle(log, "Tylko błędy i ostrzeżenia", onlyProblems) { onlyProblems = it; build() }
+        button(log, "Odśwież") { build() }
+        button(log, "Kopiuj raport") {
             getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("Jeep Auto", report()))
             Toast.makeText(this, "Skopiowano", Toast.LENGTH_SHORT).show()
         }
-        button(root, "Udostępnij raport") {
+        button(log, "Udostępnij raport") {
             val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report())
             startActivity(Intent.createChooser(i, "Udostępnij raport"))
         }
-        button(root, "Wyczyść dziennik") {
+        button(log, "Wyczyść dziennik") {
             AlertDialog.Builder(this)
                 .setTitle("Wyczyścić dziennik?")
                 .setPositiveButton("Wyczyść") { _, _ -> AppLog.clear(this); build() }
                 .setNegativeButton("Anuluj", null)
                 .show()
         }
-        val lines = logLines()
-        root.addView(tv(if (lines.isEmpty()) "Brak wpisów" else lines.joinToString("\n\n"), 11f, cDim).apply {
-            typeface = Typeface.MONOSPACE
-            setTextIsSelectable(true)
-        })
+        logLines().take(120).forEach {
+            val color = when {
+                "[BŁĄD]" in it -> cBad
+                "[UWAGA]" in it -> Color.parseColor("#FFB020")
+                "[OK]" in it -> cOk
+                else -> cDim
+            }
+            add(log, tv(it, 11f, color).apply {
+                background = bg("#10141A", 10)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setTextIsSelectable(true)
+            }, 6)
+        }
 
-        setContentView(ScrollView(this).apply {
+        val sv = ScrollView(this).apply {
             clipToPadding = false
             setOnApplyWindowInsetsListener { v, insets ->
                 v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
                 insets
             }
             addView(root)
-        })
+        }
+        scroll = sv
+        setContentView(sv)
+        sv.post { sv.scrollTo(0, y) }
     }
 }

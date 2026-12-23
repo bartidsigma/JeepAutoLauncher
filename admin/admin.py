@@ -13,7 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
-from tkinter import ttk
+import sys
+from tkinter import font as tkfont
 
 API_KEY = "AIzaSyCbCzUUK2jVd534AOt4zr_uaZXS8O_KgRQ"
 DOCS = "https://firestore.googleapis.com/v1/projects/jeep-auto-a61f2/databases/(default)/documents/devices"
@@ -83,14 +84,56 @@ def local_time(stamp):
         return stamp
 
 
+BG, PANEL, CARD, LINE = "#0E1116", "#12161D", "#171B22", "#262C37"
+TEXT, DIM, ACCENT, OK, WARN, BAD = "#F2F5F9", "#8A94A6", "#4C7DFF", "#3DDC97", "#FFB020", "#FF6B7A"
+FONT = "Segoe UI" if sys.platform == "win32" else "Inter"
+
+
+def label(parent, text="", size=10, color=TEXT, bold=False, **kw):
+    kw.setdefault("bg", parent["bg"])
+    return tk.Label(parent, text=text, fg=color, font=(FONT, size, "bold" if bold else "normal"), anchor="w", **kw)
+
+
+class Button(tk.Canvas):
+    """Zaokrąglony przycisk rysowany na Canvas: zwykły tk.Button na Windows wygląda jak z lat 90."""
+
+    def __init__(self, parent, text, command, color="#232A36"):
+        f = tkfont.Font(family=FONT, size=10, weight="bold")
+        w, h, r = f.measure(text) + 36, f.metrics("linespace") + 18, 12
+        super().__init__(parent, width=w, height=h, bg=parent["bg"], highlightthickness=0, cursor="hand2")
+        pts = [r, 0, w - r, 0, w, 0, w, r, w, h - r, w, h, w - r, h, r, h, 0, h, 0, h - r, 0, r, 0, 0]
+        self.create_polygon(pts, smooth=True, fill=color)
+        self.create_text(w / 2, h / 2, text=text, fill=TEXT, font=f)
+        self.bind("<Button-1>", lambda _: command())
+
+
+class Scroll(tk.Frame):
+    def __init__(self, parent, bg, width):
+        super().__init__(parent, bg=bg)
+        canvas = tk.Canvas(self, bg=bg, highlightthickness=0, width=width)
+        canvas.pack(fill="both", expand=True)
+        self.body = tk.Frame(canvas, bg=bg)
+        win = canvas.create_window(0, 0, window=self.body, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfig(win, width=e.width))
+        self.body.bind("<Configure>", lambda _: canvas.config(scrollregion=canvas.bbox("all")))
+
+        def wheel(e):
+            if self.body.winfo_height() > canvas.winfo_height():
+                canvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
+        self.bind("<Enter>", lambda _: canvas.bind_all("<MouseWheel>", wheel))
+        self.bind("<Leave>", lambda _: canvas.unbind_all("<MouseWheel>"))
+
+
 class App:
     def __init__(self, root):
         self.root, self.session, self.devices, self.busy = root, None, {}, False
+        self.selected, self.shown, self.only_errors = None, None, False
         self.results = queue.Queue()
-        self.only_errors = tk.BooleanVar()
-        root.title("Jeep Auto - panel admina")
-        root.geometry("1100x700")
-        self.status = ttk.Label(root, padding=6)
+        root.title("Jeep Auto – panel admina")
+        root.geometry("1180x800")
+        root.minsize(980, 680)
+        root.configure(bg=BG)
+        self.status = label(root, color=DIM, size=9, padx=16, pady=6)
         self.status.pack(side="bottom", fill="x")
         self.login_view()
         self.poll()
@@ -109,59 +152,48 @@ class App:
             done, value, error = self.results.get()
             self.busy = False
             if error:
-                self.status.config(text=error)
+                self.status.config(text=error, fg=BAD)
             else:
                 done(value)
         self.root.after(200, self.poll)
 
+    def entry(self, parent, title, **kw):
+        label(parent, title, 9, DIM).pack(fill="x", pady=(14, 4))
+        e = tk.Entry(parent, bg="#10141A", fg=TEXT, insertbackground=TEXT, relief="flat", font=(FONT, 11),
+                     width=30, highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT, **kw)
+        e.pack(fill="x", ipady=8)
+        return e
+
     def login_view(self):
-        self.login = ttk.Frame(self.root, padding=40)
-        self.login.pack(expand=True)
-        ttk.Label(self.login, text="Zaloguj się kontem admina z Firebase").grid(columnspan=2, pady=(0, 16))
-        ttk.Label(self.login, text="E-mail").grid(row=1, column=0, sticky="w")
-        ttk.Label(self.login, text="Hasło").grid(row=2, column=0, sticky="w")
-        email = ttk.Entry(self.login, width=34)
-        password = ttk.Entry(self.login, width=34, show="•")
-        email.grid(row=1, column=1, pady=4)
-        password.grid(row=2, column=1, pady=4)
+        self.login = tk.Frame(self.root, bg=CARD, padx=40, pady=36, highlightthickness=1, highlightbackground=LINE)
+        self.login.place(relx=.5, rely=.46, anchor="center")
+        label(self.login, "Jeep Auto", 22, bold=True).pack(fill="x")
+        label(self.login, "Panel administratora", 11, DIM).pack(fill="x", pady=(0, 10))
+        email = self.entry(self.login, "E-mail")
+        password = self.entry(self.login, "Hasło", show="•")
 
         def submit(_=None):
             if self.busy:
                 return
             e, p = email.get().strip(), password.get()
-            self.status.config(text="Logowanie…")
+            self.status.config(text="Logowanie…", fg=DIM)
             self.run(lambda: Session(e, p), self.logged_in)
 
-        ttk.Button(self.login, text="Zaloguj", command=submit).grid(row=3, column=1, sticky="e", pady=12)
+        Button(self.login, "Zaloguj się", submit, ACCENT).pack(anchor="e", pady=(22, 0))
         password.bind("<Return>", submit)
         email.focus()
 
     def logged_in(self, session):
         self.session = session
         self.login.destroy()
-        bar = ttk.Frame(self.root, padding=6)
-        bar.pack(fill="x")
-        ttk.Button(bar, text="Odśwież", command=self.refresh).pack(side="left")
-        ttk.Button(bar, text="Kopiuj raport", command=self.copy).pack(side="left", padx=6)
-        ttk.Checkbutton(bar, text="Tylko błędy i ostrzeżenia", variable=self.only_errors,
-                        command=self.show).pack(side="left")
-        panes = ttk.PanedWindow(self.root, orient="horizontal")
-        panes.pack(fill="both", expand=True)
-        columns = ("name", "version", "updated", "problems")
-        self.tree = ttk.Treeview(panes, columns=columns, show="headings", selectmode="browse")
-        for col, title, width in zip(columns, ("Nazwa", "Wersja", "Ostatnio", "Problemy"), (130, 60, 100, 70)):
-            self.tree.heading(col, text=title)
-            self.tree.column(col, width=width)
-        self.tree.bind("<<TreeviewSelect>>", lambda _: self.show())
-        panes.add(self.tree, weight=1)
-        right = ttk.Frame(panes)
-        scroll = ttk.Scrollbar(right)
-        scroll.pack(side="right", fill="y")
-        self.text = tk.Text(right, wrap="word", font=("Consolas", 10), yscrollcommand=scroll.set)
-        self.text.pack(fill="both", expand=True)
-        scroll.config(command=self.text.yview)
-        self.text.tag_config("bad", foreground="#c62828")
-        panes.add(right, weight=3)
+        side = tk.Frame(self.root, bg=PANEL)
+        side.pack(side="left", fill="y")
+        label(side, "Jeep Auto", 16, bold=True, padx=18).pack(fill="x", pady=(18, 0))
+        label(side, "Urządzenia", 9, DIM, padx=18).pack(fill="x", pady=(0, 10))
+        self.list = Scroll(side, PANEL, 290)
+        self.list.pack(fill="both", expand=True)
+        self.main = tk.Frame(self.root, bg=BG, padx=24, pady=18)
+        self.main.pack(side="left", fill="both", expand=True)
         self.refresh()
         self.auto()
 
@@ -171,48 +203,125 @@ class App:
 
     def refresh(self):
         if not self.busy:
-            self.status.config(text="Pobieranie…")
+            self.status.config(text="Pobieranie…", fg=DIM)
             self.run(self.session.devices, self.loaded)
 
     def loaded(self, devices):
-        selected = self.tree.selection()
         self.devices = {d["id"]: d for d in devices}
-        self.tree.delete(*self.tree.get_children())
-        for d in devices:
-            self.tree.insert("", "end", iid=d["id"], values=(
-                d.get("name", "?"), d.get("version", ""), local_time(d.get("updated", "")), d.get("problems", "")))
-        if selected and selected[0] in self.devices:
-            self.tree.selection_set(selected[0])
-        self.status.config(text="Urządzeń: %d, pobrano %s" % (len(devices), datetime.now().strftime("%H:%M:%S")))
+        if self.selected not in self.devices:
+            self.selected = devices[0]["id"] if devices else None
+        self.draw_list()
+        if self.devices.get(self.selected) != self.shown or not self.shown:
+            self.show()
+        self.status.config(text="Urządzeń: %d · pobrano %s" % (len(devices), datetime.now().strftime("%H:%M:%S")), fg=DIM)
 
-    def current(self):
-        sel = self.tree.selection()
-        return self.devices.get(sel[0]) if sel else None
+    def draw_list(self):
+        for w in self.list.body.winfo_children():
+            w.destroy()
+        for key, d in self.devices.items():
+            card = tk.Frame(self.list.body, bg=CARD, padx=14, pady=10, cursor="hand2", highlightthickness=1,
+                            highlightbackground=ACCENT if key == self.selected else LINE)
+            card.pack(fill="x", padx=12, pady=4)
+            n = d.get("problems", "0")
+            label(card, d.get("name", "?"), 12, bold=True).pack(fill="x")
+            label(card, d.get("model", ""), 9, DIM).pack(fill="x")
+            label(card, ("● OK" if n == "0" else "● Do sprawdzenia: " + n) + "   " + local_time(d.get("updated", "")),
+                  9, OK if n == "0" else WARN).pack(fill="x", pady=(4, 0))
+            for w in [card] + card.winfo_children():
+                w.bind("<Button-1>", lambda _, k=key: self.select(k))
+
+    def select(self, key):
+        self.selected = key
+        self.draw_list()
+        self.show()
 
     def show(self):
-        d = self.current()
-        self.text.config(state="normal")
-        self.text.delete("1.0", "end")
-        if d:
-            self.text.insert("end", "%s | %s | Android %s | v%s\n\nSTAN\n" % (
-                d.get("name"), d.get("model"), d.get("android"), d.get("version")))
-            for line in d.get("checks", "").splitlines():
-                self.text.insert("end", line + "\n", "bad" if line.startswith("✗") else "")
-            self.text.insert("end", "\nDZIENNIK (najnowsze na górze)\n")
-            for line in reversed(d.get("log", "").splitlines()):
-                bad = "[BŁĄD]" in line or "[UWAGA]" in line
-                if bad or not self.only_errors.get():
-                    self.text.insert("end", line + "\n", "bad" if bad else "")
+        for w in self.main.winfo_children():
+            w.destroy()
+        d = self.shown = self.devices.get(self.selected)
+        if not d:
+            label(self.main, "Brak urządzeń. Włącz wysyłanie w aplikacji na telefonie.", 12, DIM).pack(expand=True)
+            return
+        top = tk.Frame(self.main, bg=BG)
+        top.pack(fill="x")
+        Button(top, "Odśwież", self.refresh, ACCENT).pack(side="right")
+        Button(top, "Kopiuj raport", self.copy).pack(side="right", padx=8)
+        label(top, d.get("name", "?"), 22, bold=True).pack(side="left")
+        tiles = tk.Frame(self.main, bg=BG)
+        tiles.pack(fill="x", pady=14)
+        n = d.get("problems", "0")
+        values = [("Problemy", n, OK if n == "0" else WARN), ("Wersja", d.get("version", ""), TEXT),
+                  ("Android", d.get("android", ""), TEXT), ("Ostatni kontakt", local_time(d.get("updated", "")), TEXT)]
+        for i, (title, value, color) in enumerate(values):
+            tile = tk.Frame(tiles, bg=CARD, padx=16, pady=10)
+            tile.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 8, 0))
+            tiles.columnconfigure(i, weight=1, uniform="t")
+            label(tile, title, 9, DIM).pack(fill="x")
+            label(tile, value, 17, color, True).pack(fill="x")
+        grid = tk.Frame(self.main, bg=CARD, padx=16, pady=10)
+        grid.pack(fill="x")
+        checks = sorted(d.get("checks", "").splitlines(), key=lambda x: x.startswith("✓"))
+        half = (len(checks) + 1) // 2
+        for i, line in enumerate(checks):
+            title, _, detail = line[2:].partition("\t")
+            cell = tk.Frame(grid, bg=CARD)
+            cell.grid(row=i % half, column=i // half, sticky="w", pady=1)
+            label(cell, "●", 10, OK if line.startswith("✓") else BAD).pack(side="left")
+            label(cell, title, 10).pack(side="left", padx=(6, 8))
+            label(cell, detail[:30], 9, DIM).pack(side="left")
+        grid.columnconfigure((0, 1), weight=1, uniform="c")
+        bar = tk.Frame(self.main, bg=BG)
+        bar.pack(fill="x", pady=(14, 8))
+        label(bar, "Dziennik", 13, bold=True).pack(side="left")
+        for text, value in (("Problemy", True), ("Wszystko", False)):
+            Button(bar, text, lambda v=value: self.filter(v),
+                   ACCENT if self.only_errors == value else "#232A36").pack(side="right", padx=(8, 0))
+        self.text = tk.Text(self.main, bg=CARD, fg=TEXT, relief="flat", wrap="word", font=(FONT, 10),
+                            padx=14, pady=10, spacing1=3, spacing3=3, highlightthickness=0, height=5)
+        self.text.pack(fill="both", expand=True)
+        for tag, color in (("t", DIM), ("[OK]", OK), ("[INFO]", ACCENT), ("[UWAGA]", WARN), ("[BŁĄD]", BAD)):
+            self.text.tag_config(tag, foreground=color)
+        for line in reversed(d.get("log", "").splitlines()):
+            parts = line.split(" ", 3)
+            if len(parts) < 4 or (self.only_errors and parts[2] not in ("[UWAGA]", "[BŁĄD]")):
+                continue
+            self.text.insert("end", parts[0] + " " + parts[1] + "   ", "t")
+            self.text.insert("end", parts[2].strip("[]").ljust(7) + "  ", parts[2])
+            self.text.insert("end", parts[3] + "\n")
         self.text.config(state="disabled")
 
+    def filter(self, value):
+        self.only_errors = value
+        self.show()
+
     def copy(self):
-        if self.current():
-            self.root.clipboard_clear()
-            self.root.clipboard_append(self.text.get("1.0", "end"))
-            self.status.config(text="Skopiowano raport")
+        d = self.shown
+        self.root.clipboard_clear()
+        self.root.clipboard_append("%s | %s | v%s\n%s\n\n%s" % (
+            d.get("name"), d.get("model"), d.get("version"), d.get("checks"), d.get("log")))
+        self.status.config(text="Skopiowano raport", fg=OK)
+
+
+def windows_setup(before, window=None):
+    """Ostry tekst na skalowanych ekranach i ciemny pasek tytułu (tylko Windows)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        if before:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        else:
+            window.update()
+            hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+            on = ctypes.c_int(1)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(on), 4)
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":
+    windows_setup(True)
     window = tk.Tk()
     App(window)
+    windows_setup(False, window)
     window.mainloop()

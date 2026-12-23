@@ -21,7 +21,7 @@ object Launcher {
     const val SPOTIFY = "com.spotify.music"
     const val YANOSIK = "pl.neptis.yanosik.mobi.android"
     const val MAPS = "com.google.android.apps.maps"
-    const val TOTAL_MS = 6500L
+    const val TOTAL_MS = 14000L
     const val STOP_MS = 12000L
 
     // Android 10+ blokuje startowanie aktywności z tła. Wyjątek: aplikacja
@@ -67,11 +67,14 @@ object Launcher {
         val overlay = addOverlay(app)
 
         // Kolejne aplikacje z przerwami, żeby każda zdążyła wstać.
-        if (p.spotify) h.post { open(app, SPOTIFY) }
+        if (p.spotify) h.postDelayed({ open(app, SPOTIFY) }, 400) // okienko musi zdążyć się pokazać
         if (p.yanosik) h.postDelayed({ open(app, YANOSIK) }, 1500)
         if (p.spotify && p.playSpotify) h.postDelayed({ pressPlay(app) }, 3000)
         // Nawigacja na końcu: do tej pory NavListener zdąży się podpiąć.
-        if (p.nav) h.postDelayed({ navigate(app, p) }, 4000)
+        if (p.nav) {
+            h.postDelayed({ navigate(app, p) }, 4000)
+            h.postDelayed({ verifyNav(app, p) }, 12000)
+        }
 
         h.postDelayed({ removeOverlay(app, overlay) }, TOTAL_MS - 500)
     }
@@ -100,7 +103,7 @@ object Launcher {
     fun openAppSettings(app: Context, pkg: String) {
         val overlay = addOverlay(app)
         try {
-            app.startActivity(
+            ForceStopService.context(app).startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
@@ -118,7 +121,7 @@ object Launcher {
                 return
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(i)
+            ForceStopService.context(ctx).startActivity(i)
             // Android nie potwierdza, czy okno się pokazało, więc to tylko "wysłano".
             AppLog.info(ctx, "Wysłano uruchomienie: $pkg")
         } catch (e: Exception) {
@@ -126,10 +129,27 @@ object Launcher {
         }
     }
 
-    private fun navigate(ctx: Context, p: Prefs) {
+    /** Sprawdza, czy trasa naprawdę ruszyła; jeśli nie, ponawia raz lub czeka na odblokowanie. */
+    private fun verifyNav(ctx: Context, p: Prefs) {
+        if (matchDestination(p) == null) return
+        if (NavListener.instance == null) {
+            AppLog.warn(ctx, "Nie mogę sprawdzić trasy: serwis powiadomień niepołączony")
+        } else if (NavListener.isNavActive()) {
+            AppLog.ok(ctx, "Trasa aktywna")
+        } else if (ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            AppLog.warn(ctx, "Trasa nie ruszyła przy zablokowanym ekranie, ponowię po odblokowaniu")
+            ForceStopService.navAfterUnlock(ctx)
+        } else {
+            AppLog.warn(ctx, "Trasa nie ruszyła, ponawiam")
+            navigate(ctx, p)
+        }
+    }
+
+    fun navigate(ctx: Context, p: Prefs) {
         try {
             val dest = matchDestination(p)
             val active = NavListener.isNavActive()
+            if (active) AppLog.info(ctx, "Powiadomienie Map uznane za trasę: ${NavListener.describe()}")
             AppLog.info(ctx, "Nawigacja: cel z reguły ${if (dest != null) "jest" else "brak"}, aktywna trasa ${if (active) "tak" else "nie"}")
             val i = if (dest != null && !active) {
                 Intent(
@@ -140,7 +160,7 @@ object Launcher {
                 ctx.packageManager.getLaunchIntentForPackage(MAPS) ?: return
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(i)
+            ForceStopService.context(ctx).startActivity(i)
             AppLog.info(ctx, "Wysłano uruchomienie Map")
         } catch (e: Exception) {
             AppLog.error(ctx, "Nie udało się uruchomić nawigacji", e)

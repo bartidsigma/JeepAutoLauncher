@@ -33,6 +33,18 @@ class ForceStopService : AccessibilityService() {
 
         fun isConnected() = instance != null
 
+        /**
+         * Android wiąże serwisy ułatwień dostępu z prawem startu aktywności z tła,
+         * więc gdy serwis działa, uruchamiamy aplikacje przez niego.
+         */
+        fun context(fallback: Context): Context = instance ?: fallback
+
+        /** Trasa nie ruszyła przy zablokowanym ekranie: ponów po odblokowaniu. */
+        fun navAfterUnlock(ctx: Context) {
+            Prefs(ctx).navAt = System.currentTimeMillis()
+            instance?.waitForUnlock()
+        }
+
         fun request(ctx: Context) {
             Prefs(ctx).stopAt = System.currentTimeMillis()
             val s = instance
@@ -58,6 +70,7 @@ class ForceStopService : AccessibilityService() {
 
     private val h = Handler(Looper.getMainLooper())
     private var unlockReceiver: BroadcastReceiver? = null
+    private var waiting = false
     private var active = false
     private var startedAt = 0L
     private var clickedAt = 0L
@@ -75,7 +88,7 @@ class ForceStopService : AccessibilityService() {
         instance = this
         AppLog.info(this, "Serwis ułatwień dostępu połączony")
         val at = Prefs(this).stopAt
-        if (at > 0 && System.currentTimeMillis() - at < TTL_MS) begin()
+        if ((at > 0 && System.currentTimeMillis() - at < TTL_MS) || Prefs(this).navAt > 0) begin()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -93,22 +106,40 @@ class ForceStopService : AccessibilityService() {
 
     private fun begin() {
         stopWork()
-        val pm = getSystemService(PowerManager::class.java)
-        val km = getSystemService(KeyguardManager::class.java)
-        if (pm.isInteractive && !km.isKeyguardLocked) openPage() else waitForUnlock()
+        // Sam zgaszony ekran to nie przeszkoda: jeśli nie ma blokady, budzimy go i działamy.
+        if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            Wake.hold(this, 20_000L, true)
+            resume()
+        } else {
+            waitForUnlock()
+        }
+    }
+
+    private fun unlocked() = getSystemService(PowerManager::class.java).isInteractive &&
+        !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    private fun resume() {
+        stopWork()
+        val p = Prefs(this)
+        val now = System.currentTimeMillis()
+        if (p.navAt > 0 && now - p.navAt < 15 * 60_000L) Launcher.navigate(applicationContext, p)
+        p.navAt = 0L
+        if (p.stopAt > 0 && now - p.stopAt < TTL_MS) openPage()
     }
 
     private fun waitForUnlock() {
-        AppLog.info(this, "Ekran zgaszony lub zablokowany: zatrzymanie Yanosika po odblokowaniu")
+        stopWork()
+        waiting = true
+        // Zapas na wypadek, gdyby system nie dostarczył ACTION_USER_PRESENT.
+        watchAll(true)
+        AppLog.info(this, "Ekran zablokowany: dokończę po odblokowaniu")
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                stopWork()
-                val at = Prefs(c).stopAt
-                if (at > 0 && System.currentTimeMillis() - at < TTL_MS) openPage()
+                if (i.action == Intent.ACTION_USER_PRESENT || unlocked()) resume()
             }
         }
         unlockReceiver = r
-        val f = IntentFilter(Intent.ACTION_USER_PRESENT)
+        val f = IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -130,6 +161,7 @@ class ForceStopService : AccessibilityService() {
 
     private fun stopWork() {
         active = false
+        waiting = false
         h.removeCallbacks(poll)
         unlockReceiver?.let {
             try {
@@ -151,7 +183,7 @@ class ForceStopService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (active) step()
+        if (active) step() else if (waiting && unlocked()) resume()
     }
 
     private fun step() {

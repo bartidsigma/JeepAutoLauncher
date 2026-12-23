@@ -14,6 +14,13 @@ class NavListener : NotificationListenerService() {
         @Volatile
         var instance: NavListener? = null
 
+        fun describe(): String = try {
+            instance?.activeNotifications?.filter { it.packageName == Launcher.MAPS }
+                ?.joinToString { "kanał=${it.notification.channelId}, kategoria=${it.notification.category}" } ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+
         fun isNavActive(): Boolean {
             val s = instance ?: return false
             return try {
@@ -34,5 +41,7 @@ class NavListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         instance = null
+        // ColorOS potrafi odłączyć serwis: prosimy o ponowne podłączenie.
+        requestRebind(android.content.ComponentName(this, NavListener::class.java))
     }
 }

@@ -16,7 +16,7 @@ object Diagnostics {
     class Check(val ok: Boolean, val title: String, val detail: String = "")
 
     fun format(list: List<Check>) =
-        list.joinToString("\n") { "${if (it.ok) "✓" else "✗"} ${it.title} ${it.detail}".trim() }
+        list.joinToString("\n") { "${if (it.ok) "✓" else "✗"} ${it.title}\t${it.detail.replace('\n', ' ')}" }
 
     fun checks(c: Context): List<Check> {
         val p = Prefs(c)
