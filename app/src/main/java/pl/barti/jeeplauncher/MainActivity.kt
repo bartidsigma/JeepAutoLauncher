@@ -282,6 +282,22 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- ekran
 
+    private fun update() {
+        Toast.makeText(this, "Sprawdzam aktualizacje…", Toast.LENGTH_SHORT).show()
+        Updater.check(this) { msg ->
+            if (isFinishing || isDestroyed) return@check
+            AlertDialog.Builder(this)
+                .setTitle("Aktualizacja")
+                .setMessage(msg)
+                .setPositiveButton("OK") { _, _ ->
+                    if (msg == Updater.NEEDS_PERMISSION) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    }
+                }
+                .show()
+        }
+    }
+
     private fun buildUi(): ScrollView {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -555,6 +571,16 @@ class MainActivity : Activity() {
             "Pewne zatrzymanie Yanosika. Jeśli opcja jest wyszarzona: Ustawienia → Aplikacje → Jeep Auto → ⋮ → Zezwól na ustawienia z ograniczeniami"
         ) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        // ---------- Aktualizacje
+        section(content, "Aktualizacje")
+        val upd = card(content)
+        fullWidth(upd, styledButton("Automatycznie aktualizuj", true) { update() }, 8)
+        toggleRow(upd, "Zdalne aktualizacje", "Administrator może zlecić instalację nowej wersji (wymaga wysyłania diagnostyki)", p.remoteUpdate) {
+            p.remoteUpdate = it
+            CommandJob.sync(this)
+            if (it) CloudSync.upload(this, force = true)
         }
 
         // ---------- Test

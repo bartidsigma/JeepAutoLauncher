@@ -57,6 +57,7 @@ object CloudSync {
                     .put("checks", text(Diagnostics.format(checks)))
                     .put("log", text(AppLog.read(app).takeLast(60_000)))
                 call("PATCH", DOCS + p.cloudUid, JSONObject().put("fields", fields).toString(), "application/json", token)
+                checkCommand(app, p, token)
                 "Wysłano " + SimpleDateFormat("dd.MM HH:mm:ss", Locale.US).format(Date())
             } catch (e: Exception) {
                 AppLog.warn(app, "Nie wysłano diagnostyki: ${e.message?.take(200)}")
@@ -86,11 +87,28 @@ object CloudSync {
         }
     }
 
+    /** Polecenie od administratora; wykonywane tylko za zgodą na zdalne aktualizacje. */
+    private fun checkCommand(app: Context, p: Prefs, token: String) {
+        if (!p.remoteUpdate) return
+        try {
+            val answer = call("GET", DOCS.replace("/devices/", "/commands/") + p.cloudUid, null, "application/json", token)
+            val at = JSONObject(answer).optJSONObject("fields")?.optJSONObject("updateAt")
+                ?.optString("timestampValue") ?: return
+            if (at.isNotEmpty() && at != p.lastCommand) {
+                p.lastCommand = at
+                AppLog.info(app, "Administrator zlecił aktualizację")
+                Updater.check(app)
+            }
+        } catch (e: HttpError) {
+            if (e.code != 404) AppLog.warn(app, "Nie można odczytać poleceń: ${e.message}")
+        }
+    }
+
     private fun text(v: String) = JSONObject().put("stringValue", v)
 
     /** Anonimowe konto tego telefonu: zakładane raz, potem tylko odświeżany token. */
     private fun token(p: Prefs): String {
-        if (p.refreshToken.isNotEmpty()) {
+        if (p.refreshToken.isNotEmpty()) try {
             val body = "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(p.refreshToken, "UTF-8")
             val r = JSONObject(
                 call("POST", "https://securetoken.googleapis.com/v1/token?key=$KEY", body,
@@ -99,6 +117,9 @@ object CloudSync {
             p.refreshToken = r.getString("refresh_token")
             p.cloudUid = r.getString("user_id")
             return r.getString("id_token")
+        } catch (e: HttpError) {
+            if (e.code != 400) throw e
+            p.refreshToken = ""
         }
         val r = JSONObject(
             call("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$KEY",

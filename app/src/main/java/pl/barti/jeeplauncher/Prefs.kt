@@ -93,6 +93,22 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("navAt", 0L)
         set(v) { sp.edit().putLong("navAt", v).apply() }
 
+    var remoteUpdate: Boolean
+        get() = sp.getBoolean("remoteUpdate", false)
+        set(v) { sp.edit().putBoolean("remoteUpdate", v).apply() }
+
+    var reopenAfterUpdate: Boolean
+        get() = sp.getBoolean("reopenAfterUpdate", false)
+        set(v) { sp.edit().putBoolean("reopenAfterUpdate", v).commit() }
+
+    var lastUpdate: String
+        get() = sp.getString("lastUpdate", "") ?: ""
+        set(v) { sp.edit().putString("lastUpdate", v).apply() }
+
+    var lastCommand: String
+        get() = sp.getString("lastCommand", "") ?: ""
+        set(v) { sp.edit().putString("lastCommand", v).apply() }
+
     var lastStop: String
         get() = sp.getString("lastStop", "") ?: ""
         set(v) { sp.edit().putString("lastStop", v).apply() }

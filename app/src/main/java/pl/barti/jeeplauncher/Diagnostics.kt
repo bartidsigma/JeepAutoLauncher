@@ -47,6 +47,8 @@ object Diagnostics {
             app("Spotify", Launcher.SPOTIFY),
             app("Mapy Google", Launcher.MAPS),
             Check(Geocoder.isPresent(), "Podpowiedzi adresów dostępne"),
+            Check(!p.lastUpdate.startsWith("Instalacja nieudana"), "Aktualizacje",
+                (if (p.remoteUpdate) "zdalne włączone. " else "zdalne wyłączone. ") + p.lastUpdate),
             Check(!p.lastStop.startsWith("[BŁĄD]"), "Ostatnie zatrzymanie Yanosika",
                 p.lastStop.ifEmpty { "jeszcze nie było" })
         )

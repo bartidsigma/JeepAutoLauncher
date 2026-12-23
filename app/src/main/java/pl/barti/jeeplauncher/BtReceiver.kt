@@ -58,7 +58,8 @@ class BtReceiver : BroadcastReceiver() {
             val pending = goAsync()
             Launcher.run(context)
             h.postDelayed({ CloudSync.upload(context) }, 5000)
-            h.postDelayed({ pending.finish() }, Launcher.TOTAL_MS)
+            // Kończymy przed limitem systemu; dalsze kroki dzieją się w żyjącym procesie.
+            h.postDelayed({ pending.finish() }, 9000L)
         } else if (p.stopYanosik) {
             p.navAt = 0L
             Wake.hold(context, 3000L + Launcher.STOP_MS + 1000L, false)
@@ -70,7 +71,7 @@ class BtReceiver : BroadcastReceiver() {
                     pending.finish()
                 } else {
                     Launcher.stopYanosik(context)
-                    h.postDelayed({ pending.finish() }, Launcher.STOP_MS)
+                    pending.finish()
                 }
             }, 3000)
         }

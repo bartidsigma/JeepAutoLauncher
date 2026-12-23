@@ -1,4 +1,4 @@
-# Jeep Auto Launcher v1.7.0
+# Jeep Auto Launcher v1.8.0
 
 Aplikacja na Androida, która po połączeniu telefonu z Bluetooth samochodu sama uruchamia Spotify, Yanosika i nawigację, a po wyjściu z auta zamyka Yanosika. Powstała z myślą o Jeepie Compass z Android Auto, ale działa z każdym autem, które łączy się z telefonem przez Bluetooth.
 
@@ -37,6 +37,10 @@ Dotknij 7 razy szybko nagłówka na górze ekranu. Panel pokazuje stan uprawnie�
 ## Panel zdalny (Windows)
 
 `JeepAutoAdmin-v….exe` z zakładki **Releases** pokazuje administratorowi stan uprawnień i dzienniki telefonów, których właściciele wyrazili na to zgodę. Logowanie e-mailem i hasłem konta administratora z Firebase. Windows może ostrzec przed niepodpisanym programem.
+
+## Aktualizacje
+
+Przycisk **Automatycznie aktualizuj** sprawdza najnowsze wydanie, a jeśli jest nowsze, pobiera je, instaluje i otwiera aplikację ponownie. Za pierwszym razem trzeba zezwolić aplikacji na instalowanie pakietów, a system może poprosić o potwierdzenie. Po włączeniu **Zdalnych aktualizacji** (domyślnie wyłączone) administrator może zlecić to samo z panelu Windows.
 
 ## Wymagania
 

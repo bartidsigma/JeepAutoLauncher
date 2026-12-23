@@ -6,6 +6,7 @@ import android.app.Application
 class JeepApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        CommandJob.sync(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             AppLog.error(this, "Awaria aplikacji", e)

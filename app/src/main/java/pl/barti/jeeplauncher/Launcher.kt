@@ -27,7 +27,7 @@ object Launcher {
     // Android 10+ blokuje startowanie aktywności z tła. Wyjątek: aplikacja
     // z uprawnieniem "wyświetlanie nad innymi" i widocznym oknem. Dajemy więc
     // na kilka sekund niewidoczne okienko 1x1 px.
-    private fun addOverlay(app: Context): View? {
+    fun addOverlay(app: Context): View? {
         if (!Settings.canDrawOverlays(app)) return null
         return try {
             val wm = app.getSystemService(WindowManager::class.java)
@@ -48,7 +48,7 @@ object Launcher {
         }
     }
 
-    private fun removeOverlay(app: Context, v: View?) {
+    fun removeOverlay(app: Context, v: View?) {
         if (v == null) return
         try {
             app.getSystemService(WindowManager::class.java).removeView(v)

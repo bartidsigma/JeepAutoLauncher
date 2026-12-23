@@ -29,8 +29,8 @@ ERRORS = {
 }
 
 
-def http(url, data=None, headers=None):
-    req = urllib.request.Request(url, data=data, headers=headers or {})
+def http(url, data=None, headers=None, method=None):
+    req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.load(r)
@@ -62,6 +62,13 @@ class Session:
                      {"Content-Type": "application/x-www-form-urlencoded"})
             self._store(r["id_token"], r["refresh_token"], r["expires_in"])
         return self.id_token
+
+    def update(self, device):
+        """Zapisuje polecenie aktualizacji; telefon odczyta je przy najbliższym połączeniu z bazą."""
+        body = {"fields": {"updateAt": {"timestampValue": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")}}}
+        url = DOCS.replace("/devices", "/commands") + "/" + urllib.parse.quote(device)
+        http(url, json.dumps(body).encode(),
+             {"Authorization": "Bearer " + self.token(), "Content-Type": "application/json"}, "PATCH")
 
     def devices(self):
         result, page = [], ""
@@ -246,6 +253,7 @@ class App:
         top.pack(fill="x")
         Button(top, "Odśwież", self.refresh, ACCENT).pack(side="right")
         Button(top, "Kopiuj raport", self.copy).pack(side="right", padx=8)
+        Button(top, "Zaktualizuj telefon", self.send_update).pack(side="right")
         label(top, d.get("name", "?"), 22, bold=True).pack(side="left")
         tiles = tk.Frame(self.main, bg=BG)
         tiles.pack(fill="x", pady=14)
@@ -289,6 +297,15 @@ class App:
             self.text.insert("end", parts[2].strip("[]").ljust(7) + "  ", parts[2])
             self.text.insert("end", parts[3] + "\n")
         self.text.config(state="disabled")
+
+    def send_update(self):
+        if self.busy or not self.shown:
+            return
+        device = self.shown["id"]
+        self.status.config(text="Wysyłam polecenie…", fg=DIM)
+        self.run(lambda: self.session.update(device), lambda _: self.status.config(
+            text="Polecenie wysłane. Telefon wykona je przy najbliższym połączeniu (zwykle do 3 godzin), "
+                 "jeśli ma włączone zdalne aktualizacje.", fg=OK))
 
     def filter(self, value):
         self.only_errors = value
