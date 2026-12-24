@@ -1,4 +1,4 @@
-# Jeep Auto Launcher v1.8.1
+# Jeep Auto Launcher v1.8.2
 
 Aplikacja na Androida, która po połączeniu telefonu z Bluetooth samochodu sama uruchamia Spotify, Yanosika i nawigację, a po wyjściu z auta zamyka Yanosika. Powstała z myślą o Jeepie Compass z Android Auto, ale działa z każdym autem, które łączy się z telefonem przez Bluetooth.
 

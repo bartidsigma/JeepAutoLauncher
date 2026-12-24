@@ -105,7 +105,7 @@ object Launcher {
         try {
             ForceStopService.context(app).startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             )
         } catch (e: Exception) {
             AppLog.error(app, "Nie można otworzyć ekranu aplikacji w Ustawieniach", e)

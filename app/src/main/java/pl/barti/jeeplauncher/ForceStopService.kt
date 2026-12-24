@@ -72,6 +72,8 @@ class ForceStopService : AccessibilityService() {
     private var unlockReceiver: BroadcastReceiver? = null
     private var waiting = false
     private var active = false
+    private var opened = false
+    private var retried = false
     private var startedAt = 0L
     private var clickedAt = 0L
     private var confirmedAt = 0L
@@ -149,11 +151,30 @@ class ForceStopService : AccessibilityService() {
 
     private fun openPage() {
         active = true
-        startedAt = System.currentTimeMillis()
-        clickedAt = 0L
-        confirmedAt = 0L
+        retried = false
         // Na czas zadania słuchamy wszystkich pakietów: niektóre nakładki mają ekran w innym.
         watchAll(true)
+        minimizeThenOpen()
+    }
+
+    /**
+     * Gdy Yanosik jest na pierwszym planie, ekran Ustawień potrafi się nad nim nie pokazać.
+     * Dlatego najpierw idziemy na ekran główny, a po chwili otwieramy Ustawienia.
+     */
+    private fun minimizeThenOpen() {
+        opened = false
+        clickedAt = 0L
+        confirmedAt = 0L
+        h.removeCallbacks(poll)
+        AppLog.info(this, "Na ekranie: ${rootInActiveWindow?.packageName}. Minimalizuję")
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        h.postDelayed(openSettings, 1200)
+    }
+
+    private val openSettings = Runnable {
+        if (!active) return@Runnable
+        opened = true
+        startedAt = System.currentTimeMillis()
         AppLog.info(this, "Otwieram ekran Yanosika w Ustawieniach")
         Launcher.openAppSettings(applicationContext, Launcher.YANOSIK)
         h.postDelayed(poll, 500)
@@ -163,6 +184,7 @@ class ForceStopService : AccessibilityService() {
         active = false
         waiting = false
         h.removeCallbacks(poll)
+        h.removeCallbacks(openSettings)
         unlockReceiver?.let {
             try {
                 unregisterReceiver(it)
@@ -187,6 +209,7 @@ class ForceStopService : AccessibilityService() {
     }
 
     private fun step() {
+        if (!opened) return
         val now = System.currentTimeMillis()
         val root = rootInActiveWindow
         if (confirmedAt > 0) {
@@ -202,6 +225,14 @@ class ForceStopService : AccessibilityService() {
         if (now - startedAt > 12000) {
             val what = if (clickedAt == 0L) "przycisku zatrzymania" else "przycisku potwierdzenia"
             done("[BŁĄD]", "Nie znaleziono $what. Na ekranie: ${describe(root)}")
+            return
+        }
+        // Po 6 s nadal nie widać Ustawień: jedna ponowna próba.
+        val inSettings = root?.packageName?.toString()?.contains("settings") == true
+        if (!retried && clickedAt == 0L && !inSettings && now - startedAt > 6000) {
+            retried = true
+            AppLog.warn(this, "Ustawienia się nie pokazały, próbuję ponownie")
+            minimizeThenOpen()
             return
         }
         if (root == null) return
