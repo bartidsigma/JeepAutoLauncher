@@ -105,6 +105,8 @@ class AdminActivity : Activity() {
     }
 
     private var scroll: ScrollView? = null
+    private var taps = 0
+    private var lastTap = 0L
 
     private fun build() {
         val y = scroll?.scrollY ?: 0
@@ -122,6 +124,16 @@ class AdminActivity : Activity() {
                 intArrayOf(Color.parseColor("#2E5BFF"), Color.parseColor("#6B3CFF"))
             ).apply { cornerRadius = dp(28).toFloat() }
             setPadding(dp(20), dp(18), dp(20), dp(16))
+        }
+        // 7 szybkich dotknięć: logowanie do panelu zdalnego.
+        header.setOnClickListener {
+            val now = System.currentTimeMillis()
+            taps = if (now - lastTap < 1500) taps + 1 else 1
+            lastTap = now
+            if (taps >= 7) {
+                taps = 0
+                startActivity(Intent(this, RemoteAdminActivity::class.java))
+            }
         }
         add(header, tv("Panel admina", 26f, Color.WHITE, true))
         add(header, tv("v${BuildConfig.VERSION_NAME} · ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", 12f, Color.WHITE), 2)

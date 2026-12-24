@@ -21,8 +21,8 @@ import java.util.concurrent.Executors
  * Działa tylko po zgodzie użytkownika (Prefs.cloudConsent == 1).
  */
 object CloudSync {
-    private const val KEY = "AIzaSyCbCzUUK2jVd534AOt4zr_uaZXS8O_KgRQ"
-    private const val DOCS =
+    const val KEY = "AIzaSyCbCzUUK2jVd534AOt4zr_uaZXS8O_KgRQ"
+    const val DOCS =
         "https://firestore.googleapis.com/v1/projects/jeep-auto-a61f2/databases/(default)/documents/devices/"
 
     // Jeden wątek: wysyłki nie nakładają się na siebie.
@@ -130,7 +130,7 @@ object CloudSync {
         return r.getString("idToken")
     }
 
-    private fun call(method: String, url: String, body: String?, type: String, token: String?): String {
+    fun call(method: String, url: String, body: String?, type: String, token: String?): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method

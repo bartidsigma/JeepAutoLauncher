@@ -27,6 +27,10 @@
         android:theme="@style/AppTheme">
 
         <activity
+            android:name=".RemoteAdminActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".AdminActivity"
             android:exported="false" />
 
