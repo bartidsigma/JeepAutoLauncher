@@ -25,16 +25,21 @@ class CommandJob : JobService() {
 
         /** Włącza lub wyłącza cykliczne sprawdzanie zgodnie z ustawieniem. */
         fun sync(c: Context) {
-            val s = c.getSystemService(JobScheduler::class.java)
-            if (!Prefs(c).remoteUpdate) {
-                s.cancel(ID)
-            } else if (s.getPendingJob(ID) == null) {
-                s.schedule(
-                    JobInfo.Builder(ID, ComponentName(c, CommandJob::class.java))
-                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                        .setPeriodic(3 * 60 * 60_000L)
-                        .build()
-                )
+            // Wywoływane przy starcie procesu: błąd tutaj nie może wywrócić całej aplikacji.
+            try {
+                val s = c.getSystemService(JobScheduler::class.java)
+                if (!Prefs(c).remoteUpdate) {
+                    s.cancel(ID)
+                } else if (s.getPendingJob(ID) == null) {
+                    s.schedule(
+                        JobInfo.Builder(ID, ComponentName(c, CommandJob::class.java))
+                            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                            .setPeriodic(3 * 60 * 60_000L)
+                            .build()
+                    )
+                }
+            } catch (e: Exception) {
+                AppLog.error(c, "Nie można zaplanować sprawdzania aktualizacji", e)
             }
         }
     }
