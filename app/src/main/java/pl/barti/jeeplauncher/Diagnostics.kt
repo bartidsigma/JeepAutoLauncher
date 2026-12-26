@@ -41,6 +41,7 @@ object Diagnostics {
                 c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName),
                 "Bez ograniczeń baterii"
             ),
+            Check(c.getSystemService(NotificationManager::class.java).areNotificationsEnabled(), "Powiadomienia"),
             Check(ForceStopService.isEnabled(c), "Ułatwienia dostępu włączone"),
             Check(ForceStopService.isConnected(), "Serwis ułatwień dostępu połączony"),
             app("Yanosik", Launcher.YANOSIK),

@@ -60,6 +60,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        if (intent.getBooleanExtra(Notify.EXTRA_STOP, false)) {
+            intent.removeExtra(Notify.EXTRA_STOP)
+            // Krótka chwila, żeby okno aplikacji było już widoczne.
+            window.decorView.postDelayed({ Launcher.stopYanosik(this) }, 500)
+        }
         if (p.userName.isEmpty()) {
             askName()
         } else if (p.cloudConsent == 0) {
@@ -564,6 +569,13 @@ class MainActivity : Activity() {
         divider(perms)
         permRow(perms, battOk, "Bez ograniczeń baterii", "Zalecane na Oppo / ColorOS") {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+        divider(perms)
+        val notifyOk = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        permRow(perms, notifyOk, "Powiadomienia", "Zapasowy przycisk, gdy system zablokuje zamknięcie Yanosika") {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
         }
         divider(perms)
         permRow(

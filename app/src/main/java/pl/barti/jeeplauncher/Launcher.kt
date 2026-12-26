@@ -99,18 +99,51 @@ object Launcher {
         ForceStopService.request(app)
     }
 
-    /** Otwiera ekran informacji o aplikacji (z niewidocznym okienkiem, by ominąć blokadę startu z tła). */
+    /**
+     * Otwiera ekran informacji o aplikacji. Android 15+ pozwala na start z tła tylko, gdy okienko
+     * jest już WIDOCZNE, dlatego po jego dodaniu chwilę czekamy. Przez serwis ułatwień dostępu
+     * dodajemy też okienko jego własnego typu.
+     */
     fun openAppSettings(app: Context, pkg: String) {
+        val context = ForceStopService.context(app)
         val overlay = addOverlay(app)
-        try {
-            ForceStopService.context(app).startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            )
-        } catch (e: Exception) {
-            AppLog.error(app, "Nie można otworzyć ekranu aplikacji w Ustawieniach", e)
+        var serviceView: View? = null
+        if (context is ForceStopService) {
+            try {
+                val lp = WindowManager.LayoutParams(
+                    1, 1,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    PixelFormat.TRANSLUCENT
+                )
+                val v = View(context)
+                context.getSystemService(WindowManager::class.java).addView(v, lp)
+                serviceView = v
+            } catch (e: Exception) {
+                AppLog.warn(app, "Nie udało się dodać okienka serwisu: ${e.message}")
+            }
         }
-        Handler(Looper.getMainLooper()).postDelayed({ removeOverlay(app, overlay) }, STOP_MS - 500)
+        val h = Handler(Looper.getMainLooper())
+        h.postDelayed({
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                )
+            } catch (e: Exception) {
+                AppLog.error(app, "Nie można otworzyć ekranu aplikacji w Ustawieniach", e)
+            }
+        }, 700)
+        h.postDelayed({
+            removeOverlay(app, overlay)
+            serviceView?.let {
+                try {
+                    context.getSystemService(WindowManager::class.java).removeView(it)
+                } catch (_: Exception) {
+                }
+            }
+        }, STOP_MS - 500)
     }
 
     private fun open(ctx: Context, pkg: String) {

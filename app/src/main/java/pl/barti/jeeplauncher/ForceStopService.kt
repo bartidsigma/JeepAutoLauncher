@@ -166,9 +166,15 @@ class ForceStopService : AccessibilityService() {
         clickedAt = 0L
         confirmedAt = 0L
         h.removeCallbacks(poll)
-        AppLog.info(this, "Na ekranie: ${rootInActiveWindow?.packageName}. Minimalizuję")
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        h.postDelayed(openSettings, 1200)
+        val front = rootInActiveWindow?.packageName?.toString()
+        AppLog.info(this, "Na ekranie: $front")
+        if (front == Launcher.YANOSIK) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            h.postDelayed(openSettings, 1200)
+        } else {
+            // Po odblokowaniu dajemy telefonowi chwilę na narysowanie ekranu.
+            h.postDelayed(openSettings, 600)
+        }
     }
 
     private val openSettings = Runnable {
@@ -224,7 +230,9 @@ class ForceStopService : AccessibilityService() {
         }
         if (now - startedAt > 12000) {
             val what = if (clickedAt == 0L) "przycisku zatrzymania" else "przycisku potwierdzenia"
+            val blocked = clickedAt == 0L && root?.packageName?.toString()?.contains("settings") != true
             done("[BŁĄD]", "Nie znaleziono $what. Na ekranie: ${describe(root)}")
+            if (blocked) Notify.stopYanosik(this)
             return
         }
         // Po 6 s nadal nie widać Ustawień: jedna ponowna próba.
