@@ -39,12 +39,6 @@ class ForceStopService : AccessibilityService() {
          */
         fun context(fallback: Context): Context = instance ?: fallback
 
-        /** Trasa nie ruszyła przy zablokowanym ekranie: ponów po odblokowaniu. */
-        fun navAfterUnlock(ctx: Context) {
-            Prefs(ctx).navAt = System.currentTimeMillis()
-            instance?.waitForUnlock()
-        }
-
         fun request(ctx: Context) {
             Prefs(ctx).stopAt = System.currentTimeMillis()
             val s = instance
@@ -90,7 +84,7 @@ class ForceStopService : AccessibilityService() {
         instance = this
         AppLog.info(this, "Serwis ułatwień dostępu połączony")
         val at = Prefs(this).stopAt
-        if ((at > 0 && System.currentTimeMillis() - at < TTL_MS) || Prefs(this).navAt > 0) begin()
+        if (at > 0 && System.currentTimeMillis() - at < TTL_MS) begin()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -108,9 +102,8 @@ class ForceStopService : AccessibilityService() {
 
     private fun begin() {
         stopWork()
-        // Sam zgaszony ekran to nie przeszkoda: jeśli nie ma blokady, budzimy go i działamy.
-        if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            Wake.hold(this, 20_000L, true)
+        if (unlocked()) {
+            Wake.hold(this, 20_000L, false)
             resume()
         } else {
             waitForUnlock()
@@ -124,8 +117,6 @@ class ForceStopService : AccessibilityService() {
         stopWork()
         val p = Prefs(this)
         val now = System.currentTimeMillis()
-        if (p.navAt > 0 && now - p.navAt < 15 * 60_000L) Launcher.navigate(applicationContext, p)
-        p.navAt = 0L
         if (p.stopAt > 0 && now - p.stopAt < TTL_MS) openPage()
     }
 

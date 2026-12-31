@@ -405,7 +405,7 @@ class MainActivity : Activity() {
         divider(apps)
         toggleRow(apps, "Play w Spotify", "Wciska Play po uruchomieniu (eksperymentalne)", p.playSpotify) { p.playSpotify = it }
         divider(apps)
-        toggleRow(apps, "Wybudź ekran na czas startu", "Gdy telefon leży w kieszeni; ekran sam zgaśnie", p.wakeScreen) { p.wakeScreen = it }
+        toggleRow(apps, "Wybudź ekran na czas startu", "Opcjonalne. Wyłącz, aby próbować startu bez podświetlenia.", p.wakeScreen) { p.wakeScreen = it }
 
         section(content, "Po wyjściu z auta")
         val after = card(content)
@@ -571,7 +571,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
         divider(perms)
-        permRow(perms, listenerOk, "Dostęp do powiadomień", "Pozwala wykryć aktywną trasę w Mapach") {
+        permRow(perms, listenerOk, "Dostęp do powiadomień", "Wymagany do automatycznego wyboru celu w Mapach") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         divider(perms)
@@ -580,7 +580,7 @@ class MainActivity : Activity() {
         }
         divider(perms)
         val notifyOk = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-        permRow(perms, notifyOk, "Powiadomienia", "Zapasowy przycisk, gdy system zablokuje zamknięcie Yanosika") {
+        permRow(perms, notifyOk, "Powiadomienia", "Skróty do aplikacji, start trasy i zamykanie Yanosika") {
             if (Build.VERSION.SDK_INT >= 33 && !askedNotifications) {
                 askedNotifications = true
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)

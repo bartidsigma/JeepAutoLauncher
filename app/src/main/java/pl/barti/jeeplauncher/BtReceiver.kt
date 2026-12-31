@@ -37,7 +37,13 @@ class BtReceiver : BroadcastReceiver() {
         val time = SimpleDateFormat("dd.MM HH:mm:ss", Locale.getDefault()).format(Date())
         p.lastEvent = (if (connected) "połączono" else "rozłączono") + ": ${name ?: "?"} ($addr), $time"
 
-        if (!p.enabled || p.devAddr.isEmpty() || !addr.equals(p.devAddr, ignoreCase = true)) return
+        if (p.devAddr.isEmpty() || !addr.equals(p.devAddr, ignoreCase = true)) return
+
+        if (!connected) {
+            Launcher.cancelTrip(context.applicationContext)
+            p.lastRun = 0L
+        }
+        if (!p.enabled) return
 
         AppLog.info(context, "Auto: ${p.lastEvent}")
 
@@ -61,7 +67,6 @@ class BtReceiver : BroadcastReceiver() {
             // Kończymy przed limitem systemu; dalsze kroki dzieją się w żyjącym procesie.
             h.postDelayed({ pending.finish() }, 9000L)
         } else if (p.stopYanosik) {
-            p.navAt = 0L
             Wake.hold(context, 3000L + Launcher.STOP_MS + 1000L, false)
             val pending = goAsync()
             h.postDelayed({

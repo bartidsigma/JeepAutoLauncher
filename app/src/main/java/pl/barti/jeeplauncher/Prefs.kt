@@ -47,7 +47,7 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putBoolean("stopYanosik", v).apply() }
 
     var wakeScreen: Boolean
-        get() = sp.getBoolean("wakeScreen", true)
+        get() = sp.getBoolean("wakeScreen", false)
         set(v) { sp.edit().putBoolean("wakeScreen", v).apply() }
 
     var lastConnect: Long
@@ -87,11 +87,6 @@ class Prefs(ctx: Context) {
     var stopAt: Long
         get() = sp.getLong("stopAt", 0L)
         set(v) { sp.edit().putLong("stopAt", v).apply() }
-
-    /** Czas odłożonego uruchomienia trasy; 0 = brak. */
-    var navAt: Long
-        get() = sp.getLong("navAt", 0L)
-        set(v) { sp.edit().putLong("navAt", v).apply() }
 
     var remoteUpdate: Boolean
         get() = sp.getBoolean("remoteUpdate", false)
