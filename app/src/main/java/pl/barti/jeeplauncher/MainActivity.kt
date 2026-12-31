@@ -9,7 +9,7 @@ import android.app.TimePickerDialog
 import android.bluetooth.BluetoothManager
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.os.Build
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -386,8 +386,8 @@ class MainActivity : Activity() {
             11f, cDim
         ).apply { setPadding(0, dp(10), 0, 0) })
         fullWidth(car, styledButton(if (p.devAddr.isEmpty()) "Wybierz auto z listy" else "Zmień auto", true) {
-            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
+            if (Build.VERSION.SDK_INT >= 31 && !Diagnostics.hasBluetoothPermission(this)) {
+                requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), pickCarRequest)
             } else {
                 pickDevice()
             }
@@ -436,6 +436,7 @@ class MainActivity : Activity() {
             val sugBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val main = Handler(Looper.getMainLooper())
             var pendingSearch: Runnable? = null
+            var revision = 0
             var suppress = false
 
             fun showStatus(ok: Boolean?, msg: String) {
@@ -479,6 +480,7 @@ class MainActivity : Activity() {
                     background = rounded(cField, 12, cStroke, 1)
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                     setOnClickListener {
+                        revision++
                         suppress = true
                         field.setText(h.label)
                         field.setSelection(field.text.length)
@@ -493,9 +495,13 @@ class MainActivity : Activity() {
                 ).apply { topMargin = dp(6) })
             }
 
+            val clear = pill("Wyczyść cel") { field.text.clear() }
+            clear.visibility = if (field.text.isEmpty()) View.GONE else View.VISIBLE
             field.addTextChangedListener(object : TextWatcher {
                 override fun afterTextChanged(s: Editable?) {
+                    clear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
                     if (suppress) return
+                    val request = ++revision
                     val text = s.toString()
                     // Ręczna zmiana unieważnia wcześniej wybrane współrzędne.
                     saveDest(text, "")
@@ -519,8 +525,9 @@ class MainActivity : Activity() {
                     showStatus(null, "Szukam…")
                     // Czekamy chwilę po ostatniej literze, żeby nie pytać o każdą z osobna.
                     val run = Runnable {
+                        if (!field.isAttachedToWindow || request != revision) return@Runnable
                         AddressSuggest.search(this@MainActivity, q) { hits ->
-                            if (q != field.text.toString().trim()) return@search
+                            if (!field.isAttachedToWindow || request != revision) return@search
                             sugBox.removeAllViews()
                             if (hits == null) {
                                 showStatus(null, "Podpowiedzi są niedostępne na tym telefonie. Adres trafi do Map tak, jak wpisany.")
@@ -542,13 +549,14 @@ class MainActivity : Activity() {
             fullWidth(c, field, 10)
             c.addView(status)
             c.addView(sugBox)
+            c.addView(clear)
             space(c, 4)
         }
 
         // ---------- Uprawnienia
         section(content, "Uprawnienia")
         val perms = card(content)
-        val btOk = checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        val btOk = Diagnostics.hasBluetoothPermission(this)
         val overlayOk = Settings.canDrawOverlays(this)
         val listenerOk = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this, NavListener::class.java))
@@ -556,7 +564,7 @@ class MainActivity : Activity() {
         val a11yOk = ForceStopService.isEnabled(this)
 
         permRow(perms, btOk, "Bluetooth", "Potrzebne do wykrycia połączenia z autem") {
-            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
+            if (Build.VERSION.SDK_INT >= 31) requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
         }
         divider(perms)
         permRow(perms, overlayOk, "Wyświetlanie nad innymi aplikacjami", "Wymagane do uruchamiania aplikacji z tła") {
@@ -573,9 +581,12 @@ class MainActivity : Activity() {
         divider(perms)
         val notifyOk = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
         permRow(perms, notifyOk, "Powiadomienia", "Zapasowy przycisk, gdy system zablokuje zamknięcie Yanosika") {
-            startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            )
+            if (Build.VERSION.SDK_INT >= 33 && !askedNotifications) {
+                askedNotifications = true
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
+            } else {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
         }
         divider(perms)
         permRow(
@@ -618,23 +629,52 @@ class MainActivity : Activity() {
         return sv
     }
 
+    private val pickCarRequest = 2
+    private var askedNotifications = false
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == pickCarRequest && results.isNotEmpty()) {
+            if (Diagnostics.hasBluetoothPermission(this)) pickDevice()
+            else Toast.makeText(this, "Aby wybrać auto, zezwól na dostęp do urządzeń w pobliżu.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun bluetoothHelp(message: String) {
+        AlertDialog.Builder(this).setTitle("Wybierz samochód").setMessage(message)
+            .setPositiveButton("Ustawienia Bluetooth") { _, _ ->
+                startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            }.setNegativeButton("Anuluj", null).show()
+    }
+
     @SuppressLint("MissingPermission")
     private fun pickDevice() {
-        val adapter = getSystemService(BluetoothManager::class.java).adapter
-        val list = adapter?.bondedDevices?.toList() ?: emptyList()
-        if (list.isEmpty()) {
-            Toast.makeText(this, "Brak sparowanych urządzeń", Toast.LENGTH_LONG).show()
+        val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null) {
+            Toast.makeText(this, "Bluetooth niedostępny", Toast.LENGTH_LONG).show()
             return
         }
-        val names = list.map { "${it.name ?: "?"} (${it.address})" }.toTypedArray()
+        val devices = try {
+            if (!adapter.isEnabled) return bluetoothHelp("Włącz Bluetooth, aby wybrać auto.")
+            adapter.bondedDevices.orEmpty().map { device ->
+                device.address to device.name.orEmpty().ifBlank { "Bez nazwy" }
+            }.sortedBy { it.second.lowercase() }
+        } catch (_: SecurityException) {
+            Toast.makeText(this, "Brak uprawnienia Bluetooth", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (devices.isEmpty()) return bluetoothHelp("Najpierw sparuj telefon z samochodem.")
+        val names = devices.map { (address, name) -> "$name ($address)" }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("Wybierz samochód")
-            .setItems(names) { _, which ->
-                val d = list[which]
-                p.devName = d.name ?: d.address
-                p.devAddr = d.address
+            .setSingleChoiceItems(names, devices.indexOfFirst { it.first == p.devAddr }) { dialog, which ->
+                val (address, name) = devices[which]
+                p.devName = name
+                p.devAddr = address
+                dialog.dismiss()
                 refresh()
             }
+            .setNegativeButton("Anuluj", null)
             .show()
     }
 
