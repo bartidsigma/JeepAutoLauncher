@@ -34,7 +34,15 @@ object AddressSuggest {
 
     /** onResult: lista trafień (może być pusta) albo null, gdy podpowiedzi są niedostępne. */
     fun search(ctx: Context, query: String, onResult: (List<Hit>?) -> Unit) {
-        val app = ctx.applicationContext
+        try {
+            startSearch(ctx.applicationContext, query, onResult)
+        } catch (_: RuntimeException) {
+            // Usługa systemowa może odrzucić również samo rozpoczęcie zapytania.
+            onResult(null)
+        }
+    }
+
+    private fun startSearch(app: Context, query: String, onResult: (List<Hit>?) -> Unit) {
         val main = Handler(Looper.getMainLooper())
         if (!Geocoder.isPresent()) {
             onResult(null)
