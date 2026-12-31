@@ -18,18 +18,24 @@ object Diagnostics {
     fun format(list: List<Check>) =
         list.joinToString("\n") { "${if (it.ok) "✓" else "✗"} ${it.title}\t${it.detail.replace('\n', ' ')}" }
 
+    fun hasBluetoothPermission(c: Context): Boolean {
+        val permission = if (android.os.Build.VERSION.SDK_INT >= 31)
+            Manifest.permission.BLUETOOTH_CONNECT else Manifest.permission.BLUETOOTH
+        return c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun checks(c: Context): List<Check> {
         val p = Prefs(c)
-        val adapter = c.getSystemService(BluetoothManager::class.java).adapter
+        val adapter = c.getSystemService(BluetoothManager::class.java)?.adapter
         val listener = c.getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(c, NavListener::class.java))
         fun app(name: String, pkg: String) =
             Check(c.packageManager.getLaunchIntentForPackage(pkg) != null, "Zainstalowany: $name")
         return listOf(
             Check(p.enabled, "Automatyka włączona"),
-            Check(adapter?.isEnabled == true, "Bluetooth włączony"),
+            Check(hasBluetoothPermission(c) && runCatching { adapter?.isEnabled == true }.getOrDefault(false), "Bluetooth włączony"),
             Check(
-                c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED,
+                hasBluetoothPermission(c),
                 "Uprawnienie Bluetooth"
             ),
             Check(p.devAddr.isNotEmpty(), "Wybrane auto", p.devName),

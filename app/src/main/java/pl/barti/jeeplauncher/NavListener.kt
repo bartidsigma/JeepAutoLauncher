@@ -1,5 +1,6 @@
 package pl.barti.jeeplauncher
 
+import pl.barti.jeeplauncher.RoutePolicy.State
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 
@@ -14,23 +15,30 @@ class NavListener : NotificationListenerService() {
         @Volatile
         var instance: NavListener? = null
 
-        fun describe(): String = try {
-            instance?.activeNotifications?.filter { it.packageName == Launcher.MAPS }
-                ?.joinToString { "kanał=${it.notification.channelId}, kategoria=${it.notification.category}" } ?: ""
-        } catch (e: Exception) {
-            ""
-        }
-
-        fun isNavActive(): Boolean {
-            val s = instance ?: return false
+        fun state(): State {
+            val service = instance ?: return State.UNKNOWN
             return try {
-                s.activeNotifications.any {
-                    it.packageName == Launcher.MAPS &&
-                        (it.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+                val notifications = service.activeNotifications ?: return State.UNKNOWN
+                var result = State.IDLE
+                for (entry in notifications) {
+                    if (entry.packageName != Launcher.MAPS) continue
+                    val n = entry.notification
+                    val state = RoutePolicy.classify(n.category, n.channelId,
+                        (n.flags and Notification.FLAG_ONGOING_EVENT) != 0,
+                        (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
+                    if (state == State.ACTIVE) return State.ACTIVE
+                    if (state == State.UNKNOWN) result = State.UNKNOWN
                 }
-            } catch (e: Exception) {
-                false
+                result
+            } catch (_: RuntimeException) {
+                State.UNKNOWN
             }
+        }
+    }
+
+    override fun onNotificationPosted(entry: android.service.notification.StatusBarNotification) {
+        if (entry.packageName == Launcher.MAPS && state() == State.ACTIVE) {
+            Launcher.routeConfirmed(applicationContext)
         }
     }
 
@@ -40,8 +48,8 @@ class NavListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
-        instance = null
+        if (instance === this) instance = null
         // ColorOS potrafi odłączyć serwis: prosimy o ponowne podłączenie.
-        requestRebind(android.content.ComponentName(this, NavListener::class.java))
+        runCatching { requestRebind(android.content.ComponentName(this, NavListener::class.java)) }
     }
 }

@@ -1,4 +1,4 @@
-# Jeep Auto Launcher v1.9.1
+# Jeep Auto Launcher v1.9.2
 
 Aplikacja na Androida, która po połączeniu telefonu z Bluetooth samochodu sama uruchamia Spotify, Yanosika i nawigację, a po wyjściu z auta zamyka Yanosika. Powstała z myślą o Jeepie Compass z Android Auto, ale działa z każdym autem, które łączy się z telefonem przez Bluetooth.
 
@@ -13,7 +13,7 @@ Dwie niezależne reguły (np. rano do pracy, po południu do domu). Każda ma:
 - opcję „tylko dni robocze" (pn–pt),
 - adres lub współrzędne celu.
 
-Jeśli w podanych godzinach nie ma aktywnej trasy, Mapy od razu ruszają do celu. Trwającą trasę aplikacja nie nadpisuje. Wykrywa ją po powiadomieniu nawigacji Map (wymaga dostępu do powiadomień, patrz niżej).
+Launcher rozpoznaje prowadzenie po kategorii i kanale powiadomień Map Google. Przy niejednoznacznym stanie sprawdza ponownie, a potem proponuje ręczne ustawienie celu. To przybliżenie — jeśli Mapy nie publikują powiadomień, istniejąca trasa może być niewidoczna. Dla przedziału przez północ liczy się dzień rozpoczęcia.
 
 **Podpowiedzi adresów**
 Podczas wpisywania celu pod polem pojawiają się pasujące adresy. Wybranie jednego zapisuje dokładne współrzędne, więc nawigacja trafia w to samo miejsce, które widziałeś na liście. Komunikat pod polem mówi, czy adres został znaleziony. Można też wpisać współrzędne z kropką, np. `51.7592,19.4560`.
@@ -22,7 +22,7 @@ Podczas wpisywania celu pod polem pojawiają się pasujące adresy. Wybranie jed
 Po rozłączeniu z autem aplikacja najpierw prosi system o zakończenie procesów Yanosika w tle, a potem (jeśli włączone są ułatwienia dostępu) otwiera jego ekran w Ustawieniach i klika „Wymuś zatrzymanie". Zwykła aplikacja nie może zamknąć innej w żaden prostszy sposób. Szczegóły i ograniczenia niżej.
 
 **Praca przy wyłączonym ekranie**
-Na czas startu aplikacja krótko trzyma procesor na chodzie, żeby sekwencja uruchamiania nie urwała się po zgaszeniu ekranu. Opcjonalnie wybudza ekran na kilka sekund. Jeśli telefon jest zablokowany w chwili rozłączenia, zamknięcie Yanosika czeka na odblokowanie (do 3 godzin).
+Domyślnie Jeep Auto nie wybudza ekranu. Po aktualizacji sprawdź przełącznik „Wybudź ekran na czas startu”, jeśli wcześniej zmieniałeś to ustawienie. Android może zablokować start z tła. Przy zablokowanym lub zgaszonym ekranie przez 5 minut dostępne są ciche skróty. Jeśli brakuje potwierdzenia nawigacji, launcher może ponowić próbę po odblokowaniu w ciągu 15 minut, o ile proces nadal działa. Rozłączenie anuluje oczekiwanie. Zamknięcie Yanosika w Ustawieniach czeka na odblokowanie (do 3 godzin).
 
 **Play w Spotify (eksperymentalne)**
 Po uruchomieniu Spotify aplikacja wysyła polecenie „odtwarzaj". Działa zależnie od tego, czy Spotify zdążył wystartować.
@@ -70,7 +70,7 @@ Pobierz najnowszy plik `.apk` z zakładki **Releases** i zainstaluj go. Android 
 |---|---|
 | Bluetooth | Wykrycie połączenia i rozłączenia z autem oraz lista sparowanych urządzeń. |
 | Wyświetlanie nad innymi aplikacjami | Android blokuje uruchamianie aplikacji z tła. Z tym uprawnieniem aplikacja na kilka sekund pokazuje niewidoczne okienko 1×1 px, co pozwala je ominąć. |
-| Dostęp do powiadomień | Sprawdzenie, czy Mapy mają trwającą nawigację. Bez niego aplikacja zakłada, że trasy nie ma. |
+| Dostęp do powiadomień | Automatyczne rozpoznanie trasy. Włącz też powiadomienia nawigacji Map i powiadomienia Jeep Auto dla skrótów. |
 | Bez ograniczeń baterii | Zapobiega uśpieniu odbiornika Bluetooth przez system oszczędzania energii. |
 | Ułatwienia dostępu | Kliknięcie „Wymuś zatrzymanie" dla Yanosika. Serwis reaguje tylko na okna Ustawień. |
 
@@ -84,7 +84,7 @@ Nakładka ColorOS bywa agresywna wobec aplikacji w tle. W **Ustawienia → Aplik
 
 ## Bateria
 
-Aplikacja nie ma żadnej usługi działającej w tle i niczego nie odpytuje. System budzi ją tylko w chwili połączenia lub rozłączenia Bluetooth, na kilka sekund. Blokady procesora trwają dokładnie tyle co sekwencja startu (kilka–kilkanaście sekund), a wybudzenie ekranu najwyżej 6 sekund. Serwisy dostępu do powiadomień i ułatwień dostępu są podpięte stale, ale praktycznie nic nie robią: ułatwienia reagują tylko na okna Ustawień i tylko gdy czeka zadanie zamknięcia Yanosika. Zdecydowanie większe zużycie generują uruchamiane aplikacje (GPS w Mapach i Yanosiku, Spotify) niż sama aplikacja. Realne zużycie sprawdzisz w Ustawienia → Bateria.
+Po połączeniu z autem blokada procesora trwa maksymalnie 25,5 s. Opcjonalne wybudzenie ekranu trwa najwyżej 6 s. Oczekiwanie na odblokowanie działa na podstawie zdarzeń systemowych.
 
 ## Prywatność
 
